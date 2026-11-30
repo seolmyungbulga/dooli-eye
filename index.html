@@ -346,10 +346,17 @@ async function translateNow(auto) {
       body: JSON.stringify({ code, mode: 'translate', image: img.split(',')[1] }) });
     const j = await res.json();
     const a = j.answer || j.error || '번역을 받지 못했습니다.';
-    box.textContent = a; box.classList.add('show'); box.scrollTop = 0;
+    // 첫 줄 「(프랑스어)」처럼 언어 이름은 작게
+    const lines = a.split('\n'); box.textContent = '';
+    if (lines.length > 1 && /^\(.{1,30}\)$/.test(lines[0].trim())) {
+      const lang = document.createElement('div'); lang.textContent = lines.shift().trim(); lang.style.cssText = 'font-size:18px;font-weight:400;opacity:.8;margin-bottom:4px';
+      box.appendChild(lang);
+    }
+    box.appendChild(document.createTextNode(lines.join('\n')));
+    box.classList.add('show'); box.scrollTop = 0;
     status('번역 ' + ((Date.now() - t0) / 1000).toFixed(1) + '초');
     if (j.answer) { lastTr = { img, text: a }; $('trMore').classList.add('show'); }
-    if (localStorage.getItem(KEY.trTts) === '1' && j.answer) Voice.say(a);
+    if (localStorage.getItem(KEY.trTts) === '1' && j.answer) Voice.say(a.replace(/^\(.{1,30}\)\n/, ''));
   } catch (e) { $('trBox').textContent = '인터넷 연결을 확인해 주세요.'; }
   finally { trBusy = false; }
 }
