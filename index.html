@@ -78,6 +78,7 @@
     <button class="btn sub" id="btnReplay">다시 듣기</button>
     <button class="btn sub" id="btnStop">멈춤</button>
   </div>
+  <button class="btn sub" id="btnNew">새 질문 (앞 대화 지우기)</button>
 
   <button class="btn send" id="btnSend">둘리에게 보내기</button>
   <button class="btn sub" id="btnClear">찍은 사진 비우기</button>
@@ -91,11 +92,7 @@
     <input id="setCode" type="password" autocomplete="off" placeholder="이용 코드">
     <div class="row"><button class="btn sub" id="btnShowCode">코드 보기</button><button class="btn sub" id="btnDelCode">코드 지우기</button></div>
 
-    <label>답하는 방식</label>
-    <div class="seg" id="segModel">
-      <button data-v="fast">빠르게</button>
-      <button data-v="smart">자세히</button>
-    </div>
+    <label>답하는 방식: 자동 <span class="hint">(사진·가격·영업시간은 자세히, 나머지 글 질문은 빠르게)</span></label>
 
     <label>말 속도 <span class="hint" id="rateLabel"></span></label>
     <div class="seg" id="segRate">
@@ -106,19 +103,19 @@
     <button class="btn sub" id="btnTestVoice">목소리 들어 보기</button>
 
     <button class="btn" id="btnSave">저장하고 닫기</button>
-    <div class="small">버전 0.2 시험판. 모르는 것은 인터넷에서 찾아보고 답합니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
+    <div class="small">버전 0.3 시험판. 이어서 물으면 앞 대화를 기억하고, 10분 넘게 안 쓰면 새 대화로 시작합니다. 대화 기록은 이 폰에만 남습니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
   </main>
 </section>
 
 <script>
 // ===== 고정값 =====
 const RELAY = 'https://script.google.com/macros/s/AKfycbxI_imGqmUQ3LRvAXF6FjNtb0ZqCgeWrMfM3KVwChqXPdwA_QsObXtlvUaIrHmrqdld/exec';
-const KEY = { code:'dooli-eye-code', model:'dooli-eye-model-v2', rate:'dooli-eye-rate' }; // 저장 키는 dooli-eye- 접두어만 (model-v2: 기본 「자세히」로 한 번 초기화)
-localStorage.removeItem('dooli-eye-model'); // 옛 모델 설정(빠르게)은 버림
+const KEY = { code:'dooli-eye-code', rate:'dooli-eye-rate', conv:'dooli-eye-conv' }; // 저장 키는 dooli-eye- 접두어만
+['dooli-eye-model', 'dooli-eye-model-v2'].forEach(k => localStorage.removeItem(k)); // 모델은 이제 자동(중계가 고름)
 const $ = id => document.getElementById(id);
 
 // ===== 입력 장치 (나중에 AI 안경 카메라·마이크로 바꿀 때 이 부분만 교체) =====
-// Input.camera: start() / capture() → JPEG dataURL(긴 변 1280 이하)
+// Input.camera: start() / capture() → JPEG dataURL(긴 변 1024 이하, 품질 0.8)
 // Input.mic: listen({onPartial}) → Promise<글자> (지원 안 하면 null)
 const PhoneCamera = {
   stream: null,
@@ -137,10 +134,10 @@ const PhoneCamera = {
   async capture() {
     const v = $('video');
     if (!this.stream || !v.videoWidth) { if (!(await this.start()) || !v.videoWidth) return null; }
-    const w = v.videoWidth, h = v.videoHeight, s = Math.min(1, 1280 / Math.max(w, h));
+    const w = v.videoWidth, h = v.videoHeight, s = Math.min(1, 1024 / Math.max(w, h));
     const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
     c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.82);
+    return c.toDataURL('image/jpeg', 0.8);
   }
 };
 const PhoneMic = {
@@ -192,21 +189,66 @@ function status(t, live) { const s = $('status'); s.textContent = t || ''; s.cla
 function showStill(url) { const im = $('still'); if (url) { im.src = url; im.style.display = 'block'; $('video').style.display = 'none'; } else { im.style.display = 'none'; $('video').style.display = 'block'; } }
 function updateCount() { const c = $('count'); c.style.display = shots.length ? 'block' : 'none'; c.textContent = '사진 ' + shots.length + '장'; $('sendInfo').textContent = shots.length || notes.length ? '보낼 것: 사진 ' + shots.length + '장, 글 ' + notes.length + '개' : ''; }
 
+// ===== 이어지는 대화 (폰 안에만 저장: dooli-eye-conv) =====
+// conv = { at: 마지막 사용 시각, turns: [{q, a, photo: 몇 번째 사진인지}], img: 최근 사진 dataURL, imgNo: 최근 사진 번호 }
+const CONV_IDLE = 10 * 60 * 1000, CONV_TURNS = 8;
+function convLoad() {
+  try { const c = JSON.parse(localStorage.getItem(KEY.conv) || 'null'); if (c && Date.now() - c.at < CONV_IDLE) return c; } catch (e) {}
+  return { at: Date.now(), turns: [], img: null, imgNo: 0 };
+}
+function convSave(c) {
+  c.at = Date.now(); c.turns = c.turns.slice(-CONV_TURNS);
+  try { localStorage.setItem(KEY.conv, JSON.stringify(c)); }
+  catch (e) { try { localStorage.setItem(KEY.conv, JSON.stringify(Object.assign({}, c, { img: null }))); } catch (e2) {} }
+}
+function convReset() { localStorage.removeItem(KEY.conv); }
+function convHistory(c) {
+  const h = [];
+  c.turns.forEach(t => {
+    let q = t.q || '(사진만 보냄)';
+    if (t.photo && t.photo !== c.imgNo) q = '(앞서 다른 사진을 보냈음. 그 사진에 대한 답: ' + String(t.a).slice(0, 120) + ') ' + q;
+    else if (t.photo) q = '(지금 보내는 사진에 대해) ' + q;
+    h.push({ role: 'user', text: q }, { role: 'assistant', text: t.a });
+  });
+  return h;
+}
+
+// 기다리는 동안 표시·작은 소리
+let waitTimer = null, audioCtx = null;
+function beep() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = 660; g.gain.value = 0.05;
+    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.12); } catch (e) {}
+}
+function waitStart() {
+  let n = 0; beep();
+  $('answer').textContent = '찾는 중';
+  waitTimer = setInterval(() => { n++; $('answer').textContent = '찾는 중' + '.'.repeat(n % 4); if (n % 4 === 0) beep(); }, 500);
+}
+function waitStop() { clearInterval(waitTimer); waitTimer = null; }
+
 async function ask(text, image) {
   const code = localStorage.getItem(KEY.code) || '';
   if (!code) { $('answer').textContent = '설정에서 이용 코드를 먼저 넣어 주세요.'; Voice.say('설정에서 이용 코드를 먼저 넣어 주세요.'); return; }
+  const conv = convLoad();
+  if (image) { conv.img = image; conv.imgNo = (conv.imgNo || 0) + 1; }
+  const sendImg = conv.img; // 새 사진이 없으면 최근 사진 1장을 다시 보냄
   $('qText').textContent = text ? '질문: ' + text : (image ? '질문: (사진만)' : '');
-  $('answer').textContent = '찾아보는 중입니다… 잠시만 기다려 주세요.'; status('둘리에게 묻는 중', false);
+  Voice.stop(); status(conv.turns.length ? '이어서 묻는 중 (' + conv.turns.length + '번째 다음)' : '둘리에게 묻는 중', false);
+  waitStart();
   const t0 = Date.now();
   try {
     const res = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ code, text: text || '', image: image ? image.split(',')[1] : '', model: localStorage.getItem(KEY.model) || 'smart' }) });
+      body: JSON.stringify({ code, text: text || '', image: sendImg ? sendImg.split(',')[1] : '', model: 'auto', history: convHistory(conv) }) });
     const j = await res.json();
+    waitStop();
     const a = j.answer || j.error || '답을 받지 못했습니다.';
-    $('answer').textContent = a; status(((Date.now() - t0) / 1000).toFixed(1) + '초 걸림');
-    Voice.say(a);
+    $('answer').textContent = a; Voice.say(a);
+    status(((Date.now() - t0) / 1000).toFixed(1) + '초 걸림');
+    if (j.answer) { conv.turns.push({ q: text || '', a, photo: sendImg ? conv.imgNo : 0 }); convSave(conv); }
     notes.push((text ? '물음: ' + text + '\n' : '') + '답: ' + a); updateCount();
   } catch (e) {
+    waitStop();
     $('answer').textContent = '인터넷 연결을 확인해 주세요.'; status(''); Voice.say('인터넷 연결을 확인해 주세요.');
   }
 }
@@ -247,6 +289,7 @@ $('btnTypeAsk').onclick = async () => {
   window._pendingImg = null; $('typeText').value = '';
   await ask(t, img);
 };
+$('btnNew').onclick = () => { convReset(); Voice.stop(); $('qText').textContent = ''; $('answer').textContent = '새 대화를 시작해요. 「찍고 말하기」를 누르세요.'; status('앞 대화를 지웠어요.'); };
 $('btnReplay').onclick = () => Voice.say(Voice.last || $('answer').textContent);
 $('btnStop').onclick = () => { Voice.stop(); Input.mic.stop(); status(''); };
 $('btnClear').onclick = () => { shots.length = 0; notes.length = 0; updateCount(); status('비웠어요.'); };
@@ -277,7 +320,7 @@ function segInit(id, key, def) {
   box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur); b.onclick = () => { box.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }; });
 }
 function segVal(id) { const b = $(id).querySelector('button.on'); return b ? b.dataset.v : null; }
-function openSettings() { $('setCode').value = localStorage.getItem(KEY.code) || ''; $('setCode').type = 'password'; segInit('segModel', KEY.model, 'smart'); segInit('segRate', KEY.rate, '1'); $('settings').classList.add('show'); }
+function openSettings() { $('setCode').value = localStorage.getItem(KEY.code) || ''; $('setCode').type = 'password'; segInit('segRate', KEY.rate, '1'); $('settings').classList.add('show'); }
 $('openSet').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').classList.remove('show');
 $('btnShowCode').onclick = () => { $('setCode').type = $('setCode').type === 'password' ? 'text' : 'password'; };
@@ -285,7 +328,6 @@ $('btnDelCode').onclick = () => { localStorage.removeItem(KEY.code); $('setCode'
 $('btnTestVoice').onclick = () => { const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r); Voice.say('안녕하세요, 설명불가님. 둘리입니다.'); };
 $('btnSave').onclick = () => {
   const c = $('setCode').value.trim(); if (c) localStorage.setItem(KEY.code, c); else localStorage.removeItem(KEY.code);
-  const m = segVal('segModel'); if (m) localStorage.setItem(KEY.model, m);
   const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r);
   $('settings').classList.remove('show'); status('저장했어요.');
 };
