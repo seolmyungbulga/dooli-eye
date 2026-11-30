@@ -23,7 +23,8 @@
   header h1 { font-size:26px; margin:0; }
   header button { font-size:20px; padding:8px 14px; border-radius:12px; border:2px solid #fff; background:transparent; color:#fff; }
   main { padding:12px; max-width:640px; margin:0 auto; }
-  .cam { position:relative; width:100%; aspect-ratio:4/3; background:#222; border-radius:16px; overflow:hidden; }
+  .cam { position:relative; width:100%; height:47vh; height:47dvh; min-height:220px; background:#222; border-radius:16px; overflow:hidden; touch-action:manipulation; }
+  .cam .focus { position:absolute; width:70px; height:70px; margin:-35px 0 0 -35px; border:3px solid #ffd54f; border-radius:50%; pointer-events:none; display:none; }
   .cam video, .cam img { width:100%; height:100%; object-fit:cover; display:block; }
   .cam .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:#ddd; padding:20px; font-size:20px; }
   .cam .count { position:absolute; right:10px; top:10px; background:rgba(0,0,0,.6); color:#fff; border-radius:20px; padding:2px 12px; font-size:18px; }
@@ -33,12 +34,20 @@
   .btn.send { background:#1565c0; }
   .btn.tr { background:#c25e00; }
   .btn.tr.auto-on { background:#7a3b00; }
-  .cam .trbox { display:none; position:absolute; left:0; right:0; bottom:0; max-height:78%; overflow:auto; background:rgba(0,0,0,.78); color:#fff; font-size:30px; line-height:1.45; padding:14px 16px; white-space:pre-wrap; font-weight:600; }
-  .cam .trbox.show { display:block; }
+  /* 번역 칸: 카메라 바로 아래 (카메라를 가리지 않음) */
+  .trwrap { display:none; margin-top:8px; background:#111; color:#fff; border-radius:14px; overflow:hidden; }
+  .trwrap.show { display:block; }
+  .trhead { display:flex; align-items:center; gap:8px; padding:6px 8px 4px 14px; font-size:17px; color:#ccc; }
+  .trhead .lang { flex:1; }
+  .trhead button { font-size:18px; border-radius:10px; border:2px solid #888; background:#222; color:#fff; padding:4px 10px; }
+  .trhead .x { font-size:22px; width:40px; padding:2px 0; }
+  .trbox { max-height:24vh; max-height:24dvh; overflow:auto; padding:2px 14px 12px; font-size:26px; line-height:1.45; white-space:pre-wrap; font-weight:600; -webkit-overflow-scrolling:touch; }
+  .trwrap.stale .trbox { opacity:.35; }
+  #trFull { display:none; position:fixed; inset:0; z-index:30; background:#000; color:#fff; overflow:auto; padding:24px 20px 60px; font-size:36px; line-height:1.5; white-space:pre-wrap; font-weight:600; }
+  #trFull.show { display:block; }
+  #trFull .hint { font-size:18px; color:#aaa; font-weight:400; margin-bottom:12px; }
   .cam .trbadge { display:none; position:absolute; left:10px; top:10px; background:#c25e00; color:#fff; border-radius:20px; padding:2px 12px; font-size:18px; }
   .cam .trbadge.show { display:block; }
-  #trMore { display:none; }
-  #trMore.show { display:block; }
   .row { display:flex; gap:10px; }
   .row .btn { flex:1; }
   .status { min-height:34px; margin-top:12px; font-size:22px; color:#555; text-align:center; }
@@ -72,16 +81,17 @@
     <div class="msg" id="camMsg">카메라를 켜는 중입니다</div>
     <div class="count" id="count" style="display:none"></div>
     <div class="trbadge" id="trBadge">자동 번역 켜짐</div>
+    <div class="focus" id="focusRing"></div>
+  </div>
+  <div class="trwrap" id="trWrap">
+    <div class="trhead"><span class="lang" id="trLang"></span><button id="btnTrAsk">이거 더 물어보기</button><button class="x" id="btnTrHide" aria-label="번역 닫기">×</button></div>
     <div class="trbox" id="trBox"></div>
   </div>
+  <div id="trFull"><div class="hint">누르거나 아래로 쓸면 닫혀요</div><div id="trFullText"></div></div>
 
   <div class="row">
     <button class="btn tr" id="btnTr">번역</button>
     <button class="btn tr" id="btnAutoTr">자동 번역 켜기</button>
-  </div>
-  <div class="row" id="trMore">
-    <button class="btn sub" id="btnTrAsk">이거 더 물어보기</button>
-    <button class="btn sub" id="btnTrHide">번역 닫기</button>
   </div>
 
   <button class="btn" id="btnShootTalk">찍고 말하기</button>
@@ -160,7 +170,7 @@
     </div>
 
     <button class="btn" id="btnSave">저장하고 닫기</button>
-    <div class="small">버전 0.4 시험판. 「번역」은 누르는 즉시 찍어 번역하고, 「자동 번역」을 켜면 글자에 2초 대고 있을 때 저절로 번역합니다. 이어서 물으면 앞 대화를 기억하고, 10분 넘게 안 쓰면 새 대화로 시작합니다. 대화 기록은 이 폰에만 남습니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
+    <div class="small">버전 0.6 시험판. 번역은 카메라 아래 칸에 나오고, 칸을 누르면 크게 보입니다. 카메라 화면을 누르면 그 자리에 초점을 맞쵥니다(안드로이드 일부). 「번역」은 누르는 즉시 찍어 번역하고, 「자동 번역」을 켜면 글자에 2초 대고 있을 때 저절로 번역합니다. 이어서 물으면 앞 대화를 기억하고, 10분 넘게 안 쓰면 새 대화로 시작합니다. 대화 기록은 이 폰에만 남습니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
   </main>
 </section>
 
@@ -339,7 +349,11 @@ async function translateNow(auto) {
     const img = await Input.camera.capture(1024, 0.75);
     if (!img) { status('카메라를 쓸 수 없어요.'); return; }
     if (!auto) beep();
-    const box = $('trBox'); if (!box.classList.contains('show')) { box.textContent = '번역 중…'; box.classList.add('show'); }
+    // 이전 번역은 바로 지우고 새로 (자동 번역은 흐린 이전 번역을 새 번역으로 교체)
+    const box = $('trBox');
+    if (!auto) { trShow('', '번역 중…'); lastTr = null; }
+    else if (!$('trWrap').classList.contains('show')) trShow('', '번역 중…');
+    else $('trLang').textContent = '새로 번역하는 중…';
     status('번역 중…');
     const t0 = Date.now();
     const res = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -347,27 +361,38 @@ async function translateNow(auto) {
     const j = await res.json();
     const a = j.answer || j.error || '번역을 받지 못했습니다.';
     // 첫 줄 「(프랑스어)」처럼 언어 이름은 작게
-    const lines = a.split('\n'); box.textContent = '';
-    if (lines.length > 1 && /^\(.{1,30}\)$/.test(lines[0].trim())) {
-      const lang = document.createElement('div'); lang.textContent = lines.shift().trim(); lang.style.cssText = 'font-size:18px;font-weight:400;opacity:.8;margin-bottom:4px';
-      box.appendChild(lang);
-    }
-    box.appendChild(document.createTextNode(lines.join('\n')));
-    box.classList.add('show'); box.scrollTop = 0;
+    const lines = a.split('\n'); let lang = '';
+    if (lines.length > 1 && /^\(.{1,30}\)$/.test(lines[0].trim())) lang = lines.shift().trim();
+    trShow(lang, lines.join('\n'));
     status('번역 ' + ((Date.now() - t0) / 1000).toFixed(1) + '초');
-    if (j.answer) { lastTr = { img, text: a }; $('trMore').classList.add('show'); }
+    if (j.answer) lastTr = { img, text: a };
+    $('btnTrAsk').style.visibility = lastTr ? 'visible' : 'hidden';
     if (localStorage.getItem(KEY.trTts) === '1' && j.answer) Voice.say(a.replace(/^\(.{1,30}\)\n/, ''));
-  } catch (e) { $('trBox').textContent = '인터넷 연결을 확인해 주세요.'; }
+  } catch (e) { trShow('', '인터넷 연결을 확인해 주세요.'); }
   finally { trBusy = false; }
 }
+// 번역 칸 표시(항상 교체, 쌓이지 않음)
+function trShow(lang, body) {
+  const w = $('trWrap'); w.classList.add('show'); w.classList.remove('stale');
+  $('trLang').textContent = lang || ''; $('trBox').textContent = body; $('trBox').scrollTop = 0;
+  $('btnTrAsk').style.visibility = 'hidden';
+  if ($('trFull').classList.contains('show')) $('trFullText').textContent = body;
+}
+function trStale() {
+  const w = $('trWrap'); if (!w.classList.contains('show') || w.classList.contains('stale')) return;
+  w.classList.add('stale'); $('trLang').textContent = '새로 비추는 중…';
+}
+function trHide() { $('trWrap').classList.remove('show'); $('trFull').classList.remove('show'); Voice.stop(); }
 // 자동 번역: 화면이 2초쯤 멈춰 있고, 지난번에 보낸 장면과 다르고, 4초가 지났을 때만 보냄
 const AUTO = { TICK: 300, STILL: 6, STILL_MS: 2000, NEW_SCENE: 14, GAP_MS: 4000 };
 let autoTimer = null, prevSig = null, stillSince = 0, sentSig = null, lastSentAt = 0;
 function autoTick() {
   const sig = Input.camera.signature(); if (!sig) return;
   const now = Date.now();
-  if (sigDiff(sig, prevSig) > AUTO.STILL) stillSince = now; // 움직이는 중
+  const moving = sigDiff(sig, prevSig) > AUTO.STILL;
+  if (moving) stillSince = now; // 움직이는 중
   prevSig = sig;
+  if (moving && sentSig && sigDiff(sig, sentSig) >= AUTO.NEW_SCENE) trStale(); // 새 장면 → 이전 번역 흐리게
   if (trBusy || busy) return;
   if (now - stillSince < AUTO.STILL_MS) return;            // 아직 2초 안 멈춤
   if (now - lastSentAt < AUTO.GAP_MS) return;              // 최소 간격 4초
@@ -380,7 +405,7 @@ function setAuto(on) {
   $('btnAutoTr').textContent = on ? '자동 번역 끄기' : '자동 번역 켜기';
   $('btnAutoTr').classList.toggle('auto-on', on); $('trBadge').classList.toggle('show', on);
   if (on) { prevSig = null; sentSig = null; stillSince = Date.now(); lastSentAt = 0; autoTimer = setInterval(autoTick, AUTO.TICK); status('글자에 카메라를 대고 2초 멈추면 번역해요.'); }
-  else status('자동 번역을 꺼어요.');
+  else { status('자동 번역을 껌어요.'); $('trWrap').classList.remove('stale'); }
 }
 
 async function hear() {
@@ -421,7 +446,29 @@ $('btnTypeAsk').onclick = async () => {
 };
 $('btnTr').onclick = () => translateNow(false);
 $('btnAutoTr').onclick = () => setAuto(!autoTimer);
-$('btnTrHide').onclick = () => { $('trBox').classList.remove('show'); $('trMore').classList.remove('show'); Voice.stop(); };
+$('btnTrHide').onclick = (e) => { e.stopPropagation(); trHide(); };
+// 번역 칸을 누르면 큰 글씨 전체 화면, 다시 누르거나 아래로 쓸면 닫힘
+$('trBox').onclick = () => { $('trFullText').textContent = $('trBox').textContent; $('trFull').classList.add('show'); $('trFull').scrollTop = 0; };
+$('trFull').onclick = () => $('trFull').classList.remove('show');
+(() => { let y0 = null; const f = $('trFull');
+  f.addEventListener('touchstart', e => { y0 = f.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  f.addEventListener('touchend', e => { if (y0 !== null && e.changedTouches[0].clientY - y0 > 80) f.classList.remove('show'); y0 = null; }, { passive: true });
+})();
+// 카메라 화면을 톡 누르면 그 자리에 초점 (지원 기기만, 안 되면 무시)
+$('video').parentElement.addEventListener('click', async e => {
+  const cam = e.currentTarget, r = cam.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  const ring = $('focusRing'); ring.style.left = (x * 100) + '%'; ring.style.top = (y * 100) + '%'; ring.style.display = 'block';
+  setTimeout(() => { ring.style.display = 'none'; }, 700);
+  try {
+    const tr = PhoneCamera.stream && PhoneCamera.stream.getVideoTracks()[0]; if (!tr || !tr.getCapabilities) return;
+    const caps = tr.getCapabilities(), adv = {};
+    if ('pointsOfInterest' in caps || (tr.getSettings && 'pointsOfInterest' in tr.getSettings())) adv.pointsOfInterest = [{ x, y }];
+    if (caps.focusMode && caps.focusMode.includes('single-shot')) adv.focusMode = 'single-shot';
+    else if (caps.focusMode && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+    if (Object.keys(adv).length) await tr.applyConstraints({ advanced: [adv] });
+  } catch (err) { /* 지원 안 하는 기기는 무시 */ }
+});
 $('btnTrAsk').onclick = async () => {
   if (!lastTr || busy) return;
   setAuto(false);
@@ -430,7 +477,7 @@ $('btnTrAsk').onclick = async () => {
   conv.turns.push({ q: '이 사진의 외국어를 번역해 줘', a: lastTr.text, photo: conv.imgNo });
   convSave(conv);
   shots.push(lastTr.img); updateCount();
-  $('trBox').classList.remove('show'); $('trMore').classList.remove('show');
+  trHide();
   $('qText').textContent = ''; $('answer').textContent = '번역한 사진에 대해 물어보세요.';
   busy = true;
   try { const t = await hear(); if (t) await ask(t, null); else if (t === '') { openType(); status('잘 못 들었어요. 글로 적어 주셔도 돼요.'); } }
