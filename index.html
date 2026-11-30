@@ -54,6 +54,17 @@
   .status.live { color:var(--warn); font-weight:700; }
   .q { margin-top:10px; font-size:20px; color:#444; }
   .answer { margin-top:8px; background:#fff; border-radius:16px; padding:16px; font-size:28px; line-height:1.55; min-height:60px; white-space:pre-wrap; border:2px solid #ddd; }
+  /* 아이폰 말하기 창(위쪽 고정: 키보드가 올라와도 가리지 않음) */
+  .dict { display:none; position:fixed; left:0; right:0; top:0; z-index:25; background:rgba(0,0,0,.55); padding:calc(env(safe-area-inset-top) + 8px) 10px 10px; }
+  .dict.show { display:block; }
+  .dict .dbox { background:#fff; border-radius:18px; padding:14px; }
+  .dict .dtitle { font-size:26px; font-weight:800; color:#b3261e; line-height:1.35; }
+  .dict .dguide { display:flex; align-items:center; gap:10px; font-size:20px; color:#333; margin:8px 0; }
+  .dict textarea { height:110px; font-size:26px; }
+  .dict .dlevel { height:16px; border-radius:8px; background:#eee; overflow:hidden; margin:10px 0; display:none; }
+  .dict .dlevel i { display:block; height:100%; width:0; background:#2e7d52; transition:width .1s; }
+  .dict[data-mode="rec"] textarea, .dict[data-mode="rec"] .dguide { display:none; }
+  .dict[data-mode="rec"] .dlevel { display:block; }
   .typebox { display:none; margin-top:10px; }
   .typebox.show { display:block; }
   textarea, input, select { font-size:22px; width:100%; padding:12px; border-radius:12px; border:2px solid #aaa; font-family:inherit; }
@@ -120,6 +131,19 @@
   <div class="small" id="sendInfo"></div>
 </main>
 
+<section id="dict" class="dict" data-mode="type">
+  <div class="dbox">
+    <div class="dtitle" id="dTitle">키보드의 마이크 버튼을 눌러 말씀하세요</div>
+    <div class="dguide" id="dGuide">
+      <svg viewBox="0 0 64 64" width="56" height="56" aria-label="키보드 마이크 버튼" style="flex:none"><rect x="2" y="2" width="60" height="60" rx="12" fill="#e9e9ee" stroke="#999"/><rect x="25" y="12" width="14" height="24" rx="7" fill="#111"/><path d="M18 30 a14 14 0 0 0 28 0 M32 44 V52 M24 52 H40" fill="none" stroke="#111" stroke-width="3.5" stroke-linecap="round"/></svg>
+      <span id="dGuideText">아래쪽 글 칸을 누르면 키보드가 나와요. 키보드 아래 이 모양 마이크를 누르고 말씀하면 글자로 들어가요.</span>
+    </div>
+    <div class="dlevel"><i id="dLevel"></i></div>
+    <textarea id="dText" placeholder="여기를 누른 뒤 키보드 마이크로 말씀하세요"></textarea>
+    <div class="row"><button class="btn" id="dAsk">묻기</button><button class="btn sub" id="dCancel">취소</button></div>
+  </div>
+</section>
+
 <section id="iosGuide" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:20; overflow:auto;">
   <div style="background:#fff; margin:30px 14px; border-radius:18px; padding:18px;">
     <h2 style="margin:0 0 10px; font-size:28px;">아이폰에서 쓰는 법</h2>
@@ -170,7 +194,7 @@
     </div>
 
     <button class="btn" id="btnSave">저장하고 닫기</button>
-    <div class="small">버전 0.6 시험판. 번역은 카메라 아래 칸에 나오고, 칸을 누르면 크게 보입니다. 카메라 화면을 누르면 그 자리에 초점을 맞쵥니다(안드로이드 일부). 「번역」은 누르는 즉시 찍어 번역하고, 「자동 번역」을 켜면 글자에 2초 대고 있을 때 저절로 번역합니다. 이어서 물으면 앞 대화를 기억하고, 10분 넘게 안 쓰면 새 대화로 시작합니다. 대화 기록은 이 폰에만 남습니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
+    <div class="small">버전 0.7 시험판. 아이폰에서는 말하기를 키보드 마이크(받아쓰기)로 합니다. 번역은 카메라 아래 칸에 나오고, 칸을 누르면 크게 보입니다. 카메라 화면을 누르면 그 자리에 초점을 맞쵥니다(안드로이드 일부). 「번역」은 누르는 즉시 찍어 번역하고, 「자동 번역」을 켜면 글자에 2초 대고 있을 때 저절로 번역합니다. 이어서 물으면 앞 대화를 기억하고, 10분 넘게 안 쓰면 새 대화로 시작합니다. 대화 기록은 이 폰에만 남습니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
   </main>
 </section>
 
@@ -419,8 +443,91 @@ async function hear() {
 
 function openType() { $('typeBox').classList.add('show'); }
 
+// ===== 아이폰 말하기 =====
+// 원인: iOS 사파리/홈 화면 앱의 webkitSpeechRecognition은 터치 직후가 아니면(사진을 찍는 await 뒤) 결과 없이 바로 끝나고,
+// 홈 화면 앱에서는 아예 동작하지 않는 경우가 많다 → 아이폰에서는 쓰지 않는다.
+// 대신 (1) 중계에 받아쓰기(녹음→AI)가 켜져 있으면 녹음해서 보내고, (2) 아니면 아이폰 키보드 받아쓰기(마이크 버튼)를 쓴다.
+const USE_IOS_VOICE = IS_IOS;
+let sttReady = false;
+async function checkStt() {
+  const code = localStorage.getItem(KEY.code); if (!code) return;
+  try { const r = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code, mode: 'stt_check' }) });
+    const j = await r.json(); sttReady = !!j.stt; } catch (e) {}
+}
+const Dict = {
+  imgP: null, mr: null, vad: null, stream: null,
+  // 반드시 터치 처리 안에서(기다리기 전에) 불러야 키보드가 뜨고 녹음이 시작된다
+  begin(imgPromise) {
+    this.imgP = imgPromise || Promise.resolve(null);
+    Voice.stop(); $('dText').value = '';
+    if (sttReady && window.MediaRecorder && navigator.mediaDevices) this.startRec(); else this.toType();
+  },
+  show(mode, title) { const d = $('dict'); d.dataset.mode = mode; d.classList.add('show'); $('dTitle').textContent = title; },
+  toType(title) {
+    this.show('type', title || '키보드의 마이크 버튼을 눌러 말씀하세요');
+    $('dAsk').textContent = '묻기';
+    try { $('dText').focus(); } catch (e) {}
+  },
+  async startRec() {
+    this.show('rec', '듣고 있어요. 말씀하세요'); $('dAsk').textContent = '다 말했어요';
+    try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); this.stream = stream;
+      const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(m => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); this.mr = mr; const chunks = [];
+      mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      mr.onstop = () => { clearInterval(this.vad); stream.getTracks().forEach(t => t.stop()); this.stream = null;
+        if (this.cancelled) return; this.transcribe(new Blob(chunks, { type: (mr.mimeType || mime || 'audio/mp4').split(';')[0] })); };
+      this.cancelled = false; mr.start(250);
+      // 말이 끝나면(1.5초 조용) 저절로 멈춤, 최대 15초
+      const an = audioCtx.createAnalyser(); an.fftSize = 1024; audioCtx.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.fftSize); let spoke = false, quiet = Date.now(); const t0 = Date.now();
+      this.vad = setInterval(() => {
+        an.getByteTimeDomainData(buf); let s = 0; for (let i = 0; i < buf.length; i++) { const d = (buf[i] - 128) / 128; s += d * d; }
+        const rms = Math.sqrt(s / buf.length); $('dLevel').style.width = Math.min(100, rms * 500) + '%';
+        const now = Date.now(); if (rms > 0.035) { spoke = true; quiet = now; }
+        if ((spoke && now - quiet > 1500) || now - t0 > 15000 || (!spoke && now - t0 > 8000)) this.stopRec();
+      }, 100);
+    } catch (e) { this.toType('녹음을 할 수 없어요. 글 칸을 누르고 키보드의 마이크 버튼으로 말씀하세요'); }
+  },
+  stopRec() { clearInterval(this.vad); try { if (this.mr && this.mr.state !== 'inactive') this.mr.stop(); } catch (e) {} },
+  async transcribe(blob) {
+    this.show('rec', '받아쓰는 중…'); $('dLevel').style.width = '0';
+    try {
+      const b64 = await new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = bad; fr.readAsDataURL(blob); });
+      const res = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ code: localStorage.getItem(KEY.code) || '', mode: 'stt', audio: b64, mime: blob.type }) });
+      const j = await res.json();
+      if (j.text) return this.finish(j.text);
+    } catch (e) {}
+    this.toType('잘 못 알아들었어요. 글 칸을 누르고 키보드의 마이크 버튼으로 말씀하세요');
+  },
+  close() { $('dict').classList.remove('show'); try { $('dText').blur(); } catch (e) {} },
+  async finish(text) {
+    this.close(); const img = await this.imgP; this.imgP = null;
+    busy = true; try { await ask(text, img); } finally { busy = false; }
+  },
+  async cancel() {
+    this.cancelled = true; this.stopRec(); if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
+    this.close(); const img = this.imgP ? await this.imgP : null; this.imgP = null;
+    if (img) { window._pendingImg = img; status('사진은 남겨 두었어요. 「글로 묻기」로 물어도 돼요.'); }
+  }
+};
+$('dAsk').onclick = () => {
+  if ($('dict').dataset.mode === 'rec') { Dict.stopRec(); return; }
+  const t = $('dText').value.trim();
+  if (!t) { $('dTitle').textContent = '글 칸을 누르고 키보드의 마이크 버튼으로 말씀하세요'; try { $('dText').focus(); } catch (e) {} return; }
+  Dict.finish(t);
+};
+$('dCancel').onclick = () => Dict.cancel();
+
 $('btnShootTalk').onclick = async () => {
-  if (busy) return; busy = true;
+  if (busy) return;
+  if (USE_IOS_VOICE) { // 터치 직후에 말하기 창을 먼저 열고, 사진은 뒤에서 찍는다
+    const imgP = Input.camera.capture().then(img => { if (img) { shots.push(img); showStill(img); updateCount(); setTimeout(() => showStill(null), 4000); } return img; }).catch(() => null);
+    Dict.begin(imgP); return;
+  }
+  busy = true;
   try {
     Voice.stop();
     const img = await Input.camera.capture();
@@ -433,8 +540,10 @@ $('btnShootTalk').onclick = async () => {
   } finally { busy = false; setTimeout(() => showStill(null), 4000); }
 };
 $('btnTalk').onclick = async () => {
-  if (busy) return; busy = true;
-  try { window._pendingImg = null; const t = await hear(); if (t) await ask(t, null); else if (t === '') status('잘 못 들었어요. 다시 눌러 주세요.'); }
+  if (busy) return;
+  if (USE_IOS_VOICE) { window._pendingImg = null; Dict.begin(null); return; }
+  busy = true;
+  try { window._pendingImg = null; const t = await hear(); if (t) await ask(t, null); else if (t === '') { openType(); status('잘 못 들었어요. 다시 누르거나 글로 적어 주세요.'); } }
   finally { busy = false; }
 };
 $('btnType').onclick = () => { $('typeBox').classList.toggle('show'); if ($('typeBox').classList.contains('show')) $('typeText').focus(); };
@@ -479,6 +588,7 @@ $('btnTrAsk').onclick = async () => {
   shots.push(lastTr.img); updateCount();
   trHide();
   $('qText').textContent = ''; $('answer').textContent = '번역한 사진에 대해 물어보세요.';
+  if (USE_IOS_VOICE) { Dict.begin(null); return; }
   busy = true;
   try { const t = await hear(); if (t) await ask(t, null); else if (t === '') { openType(); status('잘 못 들었어요. 글로 적어 주셔도 돼요.'); } }
   finally { busy = false; }
@@ -527,6 +637,7 @@ $('btnSave').onclick = () => {
   const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r);
   const tt = segVal('segTrTts'); if (tt) localStorage.setItem(KEY.trTts, tt);
   $('settings').classList.remove('show'); status('저장했어요.');
+  if (USE_IOS_VOICE) checkStt();
 };
 
 // ===== 아이폰 대응 =====
@@ -559,6 +670,7 @@ document.addEventListener('visibilitychange', () => {
 // ===== 시작 =====
 Input.camera.start();
 if (!showIosGuide() && !localStorage.getItem(KEY.code)) setTimeout(openSettings, 300);
+if (USE_IOS_VOICE) checkStt();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
