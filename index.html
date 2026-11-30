@@ -23,7 +23,7 @@
   header h1 { font-size:26px; margin:0; }
   header button { font-size:20px; padding:8px 14px; border-radius:12px; border:2px solid #fff; background:transparent; color:#fff; }
   main { padding:12px; max-width:640px; margin:0 auto; }
-  .cam { position:relative; width:100%; height:47vh; height:47dvh; min-height:220px; background:#222; border-radius:16px; overflow:hidden; touch-action:manipulation; }
+  .cam { position:relative; width:100%; height:45vh; height:45dvh; min-height:220px; background:#222; border-radius:16px; overflow:hidden; touch-action:manipulation; }
   .cam .focus { position:absolute; width:70px; height:70px; margin:-35px 0 0 -35px; border:3px solid #ffd54f; border-radius:50%; pointer-events:none; display:none; }
   .cam video, .cam img { width:100%; height:100%; object-fit:cover; display:block; }
   .cam .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:#ddd; padding:20px; font-size:20px; }
@@ -32,7 +32,7 @@
   .btn:active { filter:brightness(.85); }
   .btn.sub { background:#fff; color:var(--g); border:3px solid var(--g); font-size:24px; padding:14px 10px; }
   .btn.send { background:#1565c0; }
-  .btn.tr { background:#c25e00; }
+  .btn.tr { background:#c25e00; padding:14px 8px; font-size:26px; margin-top:10px; }
   .btn.tr.auto-on { background:#7a3b00; }
   /* 번역 칸: 카메라 바로 아래 (카메라를 가리지 않음) */
   .trwrap { display:none; margin-top:8px; background:#111; color:#fff; border-radius:14px; overflow:hidden; }
@@ -41,7 +41,7 @@
   .trhead .lang { flex:1; }
   .trhead button { font-size:18px; border-radius:10px; border:2px solid #888; background:#222; color:#fff; padding:4px 10px; }
   .trhead .x { font-size:22px; width:40px; padding:2px 0; }
-  .trbox { max-height:24vh; max-height:24dvh; overflow:auto; padding:2px 14px 12px; font-size:26px; line-height:1.45; white-space:pre-wrap; font-weight:600; -webkit-overflow-scrolling:touch; }
+  .trbox { max-height:21vh; max-height:21dvh; overflow:auto; padding:2px 14px 12px; font-size:26px; line-height:1.45; white-space:pre-wrap; font-weight:600; -webkit-overflow-scrolling:touch; }
   .trwrap.stale .trbox { opacity:.35; }
   #trFull { display:none; position:fixed; inset:0; z-index:30; background:#000; color:#fff; overflow:auto; padding:24px 20px 60px; font-size:36px; line-height:1.5; white-space:pre-wrap; font-weight:600; }
   #trFull.show { display:block; }
@@ -91,7 +91,7 @@
 
   <div class="row">
     <button class="btn tr" id="btnTr">번역</button>
-    <button class="btn tr" id="btnAutoTr">자동 번역 켜기</button>
+    <button class="btn tr" id="btnAutoTr">자동 번역 ○</button>
   </div>
 
   <button class="btn" id="btnShootTalk">찍고 말하기</button>
@@ -402,7 +402,7 @@ function autoTick() {
 }
 function setAuto(on) {
   clearInterval(autoTimer); autoTimer = null;
-  $('btnAutoTr').textContent = on ? '자동 번역 끄기' : '자동 번역 켜기';
+  $('btnAutoTr').textContent = on ? '자동 번역 ●' : '자동 번역 ○';
   $('btnAutoTr').classList.toggle('auto-on', on); $('trBadge').classList.toggle('show', on);
   if (on) { prevSig = null; sentSig = null; stillSince = Date.now(); lastSentAt = 0; autoTimer = setInterval(autoTick, AUTO.TICK); status('글자에 카메라를 대고 2초 멈추면 번역해요.'); }
   else { status('자동 번역을 껌어요.'); $('trWrap').classList.remove('stale'); }
