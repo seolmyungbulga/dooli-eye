@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b5e3c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>둘리눈</title>
+<style>
+  :root { --g:#1b5e3c; --g2:#2e7d52; --bg:#f6f4ee; --tx:#1a1a1a; --warn:#b3261e; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--tx); font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+  body { font-size:22px; line-height:1.5; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:10px 14px; background:var(--g); color:#fff; }
+  header h1 { font-size:26px; margin:0; }
+  header button { font-size:20px; padding:8px 14px; border-radius:12px; border:2px solid #fff; background:transparent; color:#fff; }
+  main { padding:12px; max-width:640px; margin:0 auto; }
+  .cam { position:relative; width:100%; aspect-ratio:4/3; background:#222; border-radius:16px; overflow:hidden; }
+  .cam video, .cam img { width:100%; height:100%; object-fit:cover; display:block; }
+  .cam .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:#ddd; padding:20px; font-size:20px; }
+  .cam .count { position:absolute; right:10px; top:10px; background:rgba(0,0,0,.6); color:#fff; border-radius:20px; padding:2px 12px; font-size:18px; }
+  .btn { display:block; width:100%; font-size:28px; font-weight:700; padding:20px 10px; margin:12px 0 0; border-radius:18px; border:none; background:var(--g); color:#fff; }
+  .btn:active { filter:brightness(.85); }
+  .btn.sub { background:#fff; color:var(--g); border:3px solid var(--g); font-size:24px; padding:14px 10px; }
+  .btn.send { background:#1565c0; }
+  .row { display:flex; gap:10px; }
+  .row .btn { flex:1; }
+  .status { min-height:34px; margin-top:12px; font-size:22px; color:#555; text-align:center; }
+  .status.live { color:var(--warn); font-weight:700; }
+  .q { margin-top:10px; font-size:20px; color:#444; }
+  .answer { margin-top:8px; background:#fff; border-radius:16px; padding:16px; font-size:28px; line-height:1.55; min-height:60px; white-space:pre-wrap; border:2px solid #ddd; }
+  .typebox { display:none; margin-top:10px; }
+  .typebox.show { display:block; }
+  textarea, input, select { font-size:22px; width:100%; padding:12px; border-radius:12px; border:2px solid #aaa; font-family:inherit; }
+  textarea { height:90px; }
+  #settings { display:none; position:fixed; inset:0; background:var(--bg); overflow:auto; z-index:10; }
+  #settings.show { display:block; }
+  #settings label { display:block; margin-top:18px; font-weight:700; }
+  #settings .hint { font-size:18px; color:#666; font-weight:400; }
+  .seg { display:flex; gap:8px; margin-top:6px; }
+  .seg button { flex:1; font-size:22px; padding:14px 6px; border-radius:12px; border:3px solid var(--g); background:#fff; color:var(--g); }
+  .seg button.on { background:var(--g); color:#fff; }
+  .small { font-size:18px; color:#666; margin-top:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>둘리눈</h1>
+  <button id="openSet">설정</button>
+</header>
+
+<main id="home">
+  <div class="cam">
+    <video id="video" playsinline muted autoplay></video>
+    <img id="still" alt="찍은 사진" style="display:none">
+    <div class="msg" id="camMsg">카메라를 켜는 중입니다</div>
+    <div class="count" id="count" style="display:none"></div>
+  </div>
+
+  <button class="btn" id="btnShootTalk">찍고 말하기</button>
+  <div class="row">
+    <button class="btn sub" id="btnTalk">말로만 묻기</button>
+    <button class="btn sub" id="btnType">글로 묻기</button>
+  </div>
+
+  <div class="typebox" id="typeBox">
+    <textarea id="typeText" placeholder="여기에 질문을 적어 주세요"></textarea>
+    <button class="btn sub" id="btnTypeAsk">이 글로 묻기</button>
+  </div>
+
+  <div class="status" id="status"></div>
+  <div class="q" id="qText"></div>
+  <div class="answer" id="answer">「찍고 말하기」를 누르면 사진을 찍고, 이어서 질문을 들어요.</div>
+
+  <div class="row">
+    <button class="btn sub" id="btnReplay">다시 듣기</button>
+    <button class="btn sub" id="btnStop">멈춤</button>
+  </div>
+
+  <button class="btn send" id="btnSend">둘리에게 보내기</button>
+  <button class="btn sub" id="btnClear">찍은 사진 비우기</button>
+  <div class="small" id="sendInfo"></div>
+</main>
+
+<section id="settings">
+  <header><h1>설정</h1><button id="closeSet">닫기</button></header>
+  <main>
+    <label>이용 코드 <span class="hint">(한 번 넣으면 이 폰에만 저장)</span></label>
+    <input id="setCode" type="password" autocomplete="off" placeholder="이용 코드">
+    <div class="row"><button class="btn sub" id="btnShowCode">코드 보기</button><button class="btn sub" id="btnDelCode">코드 지우기</button></div>
+
+    <label>답하는 방식</label>
+    <div class="seg" id="segModel">
+      <button data-v="fast">빠르게</button>
+      <button data-v="smart">자세히</button>
+    </div>
+
+    <label>말 속도 <span class="hint" id="rateLabel"></span></label>
+    <div class="seg" id="segRate">
+      <button data-v="0.8">천천히</button>
+      <button data-v="1">보통</button>
+      <button data-v="1.25">빠르게</button>
+    </div>
+    <button class="btn sub" id="btnTestVoice">목소리 들어 보기</button>
+
+    <button class="btn" id="btnSave">저장하고 닫기</button>
+    <div class="small">버전 0.1 시험판. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
+  </main>
+</section>
+
+<script>
+// ===== 고정값 =====
+const RELAY = 'https://script.google.com/macros/s/AKfycbxI_imGqmUQ3LRvAXF6FjNtb0ZqCgeWrMfM3KVwChqXPdwA_QsObXtlvUaIrHmrqdld/exec';
+const KEY = { code:'dooli-eye-code', model:'dooli-eye-model', rate:'dooli-eye-rate' }; // 저장 키는 dooli-eye- 접두어만
+const $ = id => document.getElementById(id);
+
+// ===== 입력 장치 (나중에 AI 안경 카메라·마이크로 바꿀 때 이 부분만 교체) =====
+// Input.camera: start() / capture() → JPEG dataURL(긴 변 1280 이하)
+// Input.mic: listen({onPartial}) → Promise<글자> (지원 안 하면 null)
+const PhoneCamera = {
+  stream: null,
+  async start() {
+    const v = $('video');
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      v.srcObject = this.stream; await v.play().catch(()=>{});
+      $('camMsg').style.display = 'none';
+      return true;
+    } catch (e) {
+      $('camMsg').textContent = '카메라를 쓸 수 없습니다. 브라우저 설정에서 카메라를 허용해 주세요. 사진 없이 말로 물을 수는 있어요.';
+      return false;
+    }
+  },
+  async capture() {
+    const v = $('video');
+    if (!this.stream || !v.videoWidth) { if (!(await this.start()) || !v.videoWidth) return null; }
+    const w = v.videoWidth, h = v.videoHeight, s = Math.min(1, 1280 / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  }
+};
+const PhoneMic = {
+  supported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); },
+  rec: null,
+  listen({ onPartial } = {}) {
+    return new Promise(resolve => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return resolve(null);
+      const r = new SR(); this.rec = r;
+      r.lang = 'ko-KR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+      let finalText = '', lastText = '';
+      r.onresult = ev => {
+        let t = '';
+        for (let i = 0; i < ev.results.length; i++) { t += ev.results[i][0].transcript; if (ev.results[i].isFinal) finalText = t; }
+        lastText = t; onPartial && onPartial(t);
+      };
+      r.onerror = ev => { r._err = ev.error; };
+      r.onend = () => { this.rec = null; resolve(r._err && !lastText ? (r._err === 'not-allowed' ? null : '') : (finalText || lastText).trim()); };
+      try { r.start(); } catch (e) { resolve(null); }
+    });
+  },
+  stop() { try { this.rec && this.rec.stop(); } catch (e) {} }
+};
+const Input = { camera: PhoneCamera, mic: PhoneMic };
+
+// ===== 말하기(답 읽어 주기) =====
+const Voice = {
+  last: '',
+  pick() { const vs = speechSynthesis.getVoices(); return vs.find(v => v.lang === 'ko-KR') || vs.find(v => /^ko/i.test(v.lang)) || null; },
+  say(text) {
+    if (!('speechSynthesis' in window) || !text) return;
+    this.last = text; speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; const v = this.pick(); if (v) u.voice = v;
+    u.rate = parseFloat(localStorage.getItem(KEY.rate) || '1');
+    speechSynthesis.speak(u);
+  },
+  stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+};
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
+
+// ===== 상태 =====
+const shots = [];   // 둘리에게 보낼 사진들 (dataURL)
+const notes = [];   // 둘리에게 보낼 글 (질문·답)
+let busy = false;
+
+function status(t, live) { const s = $('status'); s.textContent = t || ''; s.classList.toggle('live', !!live); }
+function showStill(url) { const im = $('still'); if (url) { im.src = url; im.style.display = 'block'; $('video').style.display = 'none'; } else { im.style.display = 'none'; $('video').style.display = 'block'; } }
+function updateCount() { const c = $('count'); c.style.display = shots.length ? 'block' : 'none'; c.textContent = '사진 ' + shots.length + '장'; $('sendInfo').textContent = shots.length || notes.length ? '보낼 것: 사진 ' + shots.length + '장, 글 ' + notes.length + '개' : ''; }
+
+async function ask(text, image) {
+  const code = localStorage.getItem(KEY.code) || '';
+  if (!code) { $('answer').textContent = '설정에서 이용 코드를 먼저 넣어 주세요.'; Voice.say('설정에서 이용 코드를 먼저 넣어 주세요.'); return; }
+  $('qText').textContent = text ? '질문: ' + text : (image ? '질문: (사진만)' : '');
+  $('answer').textContent = '생각하는 중입니다…'; status('둘리에게 묻는 중', false);
+  const t0 = Date.now();
+  try {
+    const res = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ code, text: text || '', image: image ? image.split(',')[1] : '', model: localStorage.getItem(KEY.model) || 'fast' }) });
+    const j = await res.json();
+    const a = j.answer || j.error || '답을 받지 못했습니다.';
+    $('answer').textContent = a; status(((Date.now() - t0) / 1000).toFixed(1) + '초 걸림');
+    Voice.say(a);
+    notes.push((text ? '물음: ' + text + '\n' : '') + '답: ' + a); updateCount();
+  } catch (e) {
+    $('answer').textContent = '인터넷 연결을 확인해 주세요.'; status(''); Voice.say('인터넷 연결을 확인해 주세요.');
+  }
+}
+
+async function hear() {
+  if (!Input.mic.supported()) { openType(); status('이 폰에서는 말 듣기가 안 돼요. 글로 적어 주세요.'); return null; }
+  Voice.stop(); status('말씀하세요… 듣는 중', true);
+  const t = await Input.mic.listen({ onPartial: p => { $('qText').textContent = '듣는 중: ' + p; } });
+  status('');
+  if (t === null) { openType(); status('마이크를 쓸 수 없어요. 글로 적어 주세요.'); return null; }
+  return t;
+}
+
+function openType() { $('typeBox').classList.add('show'); }
+
+$('btnShootTalk').onclick = async () => {
+  if (busy) return; busy = true;
+  try {
+    Voice.stop();
+    const img = await Input.camera.capture();
+    if (img) { shots.push(img); showStill(img); updateCount(); }
+    else status('사진을 찍지 못했어요. 말로만 물을게요.');
+    const t = await hear();
+    if (t === null) { if (img) window._pendingImg = img; return; }
+    if (t === '') { window._pendingImg = img; openType(); status('잘 못 들었어요. 다시 누르거나 글로 적어 주세요.'); return; }
+    await ask(t, img);
+  } finally { busy = false; setTimeout(() => showStill(null), 4000); }
+};
+$('btnTalk').onclick = async () => {
+  if (busy) return; busy = true;
+  try { window._pendingImg = null; const t = await hear(); if (t) await ask(t, null); else if (t === '') status('잘 못 들었어요. 다시 눌러 주세요.'); }
+  finally { busy = false; }
+};
+$('btnType').onclick = () => { $('typeBox').classList.toggle('show'); if ($('typeBox').classList.contains('show')) $('typeText').focus(); };
+$('btnTypeAsk').onclick = async () => {
+  const t = $('typeText').value.trim(); const img = window._pendingImg || null;
+  if (!t && !img) { status('질문을 적어 주세요.'); return; }
+  window._pendingImg = null; $('typeText').value = '';
+  await ask(t, img);
+};
+$('btnReplay').onclick = () => Voice.say(Voice.last || $('answer').textContent);
+$('btnStop').onclick = () => { Voice.stop(); Input.mic.stop(); status(''); };
+$('btnClear').onclick = () => { shots.length = 0; notes.length = 0; updateCount(); status('비웠어요.'); };
+
+// ===== 둘리에게 보내기 =====
+function dataUrlToFile(u, name) { const b = atob(u.split(',')[1]); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new File([a], name, { type: 'image/jpeg' }); }
+$('btnSend').onclick = async () => {
+  const typed = $('typeText').value.trim();
+  const text = ['둘리야, 둘리눈에서 보냄'].concat(notes, typed ? ['메모: ' + typed] : []).join('\n\n');
+  if (!shots.length && !notes.length && !typed) { status('보낼 사진이나 글이 없어요. 먼저 찍거나 말해 주세요.'); return; }
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const files = shots.map((s, i) => dataUrlToFile(s, '둘리눈_' + stamp + '_' + (i + 1) + '.jpg'));
+  try {
+    if (navigator.share && (!files.length || (navigator.canShare && navigator.canShare({ files })))) {
+      await navigator.share(files.length ? { files, text, title: '둘리눈' } : { text, title: '둘리눈' });
+      status('공유 창에서 텔레그램 둘리 방을 고르세요.'); return;
+    }
+  } catch (e) { if (e.name === 'AbortError') { status('보내기를 취소했어요.'); return; } }
+  // 공유가 안 되면: 사진 저장 + 글 복사
+  files.forEach((f, i) => { const a = document.createElement('a'); a.href = shots[i]; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); });
+  try { await navigator.clipboard.writeText(text); status('사진을 저장하고 글을 복사했어요. 텔레그램 둘리 방에 붙여 넣어 주세요.'); }
+  catch (e) { status('사진을 저장했어요. 글은 복사하지 못했어요.'); }
+};
+
+// ===== 설정 =====
+function segInit(id, key, def) {
+  const box = $(id); const cur = localStorage.getItem(key) || def;
+  box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur); b.onclick = () => { box.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }; });
+}
+function segVal(id) { const b = $(id).querySelector('button.on'); return b ? b.dataset.v : null; }
+function openSettings() { $('setCode').value = localStorage.getItem(KEY.code) || ''; $('setCode').type = 'password'; segInit('segModel', KEY.model, 'fast'); segInit('segRate', KEY.rate, '1'); $('settings').classList.add('show'); }
+$('openSet').onclick = openSettings;
+$('closeSet').onclick = () => $('settings').classList.remove('show');
+$('btnShowCode').onclick = () => { $('setCode').type = $('setCode').type === 'password' ? 'text' : 'password'; };
+$('btnDelCode').onclick = () => { localStorage.removeItem(KEY.code); $('setCode').value = ''; };
+$('btnTestVoice').onclick = () => { const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r); Voice.say('안녕하세요, 설명불가님. 둘리입니다.'); };
+$('btnSave').onclick = () => {
+  const c = $('setCode').value.trim(); if (c) localStorage.setItem(KEY.code, c); else localStorage.removeItem(KEY.code);
+  const m = segVal('segModel'); if (m) localStorage.setItem(KEY.model, m);
+  const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r);
+  $('settings').classList.remove('show'); status('저장했어요.');
+};
+
+// ===== 시작 =====
+Input.camera.start();
+if (!localStorage.getItem(KEY.code)) setTimeout(openSettings, 300);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
