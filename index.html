@@ -7,6 +7,12 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="둘리눈">
+<meta name="format-detection" content="telephone=no">
 <title>둘리눈</title>
 <style>
   :root { --g:#1b5e3c; --g2:#2e7d52; --bg:#f6f4ee; --tx:#1a1a1a; --warn:#b3261e; }
@@ -104,6 +110,32 @@
   <div class="small" id="sendInfo"></div>
 </main>
 
+<section id="iosGuide" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:20; overflow:auto;">
+  <div style="background:#fff; margin:30px 14px; border-radius:18px; padding:18px;">
+    <h2 style="margin:0 0 10px; font-size:28px;">아이폰에서 쓰는 법</h2>
+    <div id="iosInApp" style="display:none; background:#fff3e0; border-radius:12px; padding:12px; margin-bottom:12px; font-size:22px;">
+      지금은 다른 앱(텔레그램·카톡 등) 안에서 열려 있어요. 먼저 오른쪽 위나 아래의 <b>나침반 모양</b> 또는 <b>…</b> 버튼을 눌러 <b>「Safari에서 열기」</b>를 골라 주세요.
+    </div>
+    <p style="font-size:22px; margin:6px 0;">홈 화면에 추가하면 앱처럼 바로 열 수 있어요.</p>
+    <p style="font-size:22px; margin:6px 0;"><b>1.</b> Safari 아래쪽의 <b>공유 버튼</b>을 누르세요.</p>
+    <svg viewBox="0 0 120 120" width="110" height="110" aria-label="공유 버튼 그림" style="display:block; margin:6px auto;">
+      <rect x="2" y="2" width="116" height="116" rx="22" fill="#eef3fb"/>
+      <path d="M40 52 H32 V96 H88 V52 H80" fill="none" stroke="#0a66d8" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M60 74 V20 M44 34 L60 18 L76 34" fill="none" stroke="#0a66d8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <p style="font-size:22px; margin:6px 0;"><b>2.</b> 나오는 목록을 위로 올려 <b>「홈 화면에 추가」</b>를 누르세요.</p>
+    <svg viewBox="0 0 300 64" width="100%" height="64" aria-label="홈 화면에 추가 그림" style="display:block; margin:6px 0;">
+      <rect x="1" y="1" width="298" height="62" rx="12" fill="#f2f2f7" stroke="#ccc"/>
+      <text x="16" y="41" font-size="22" fill="#111">홈 화면에 추가</text>
+      <rect x="246" y="14" width="36" height="36" rx="8" fill="none" stroke="#111" stroke-width="3"/>
+      <path d="M264 22 V42 M254 32 H274" stroke="#111" stroke-width="3"/>
+    </svg>
+    <p style="font-size:22px; margin:6px 0;"><b>3.</b> 오른쪽 위 <b>「추가」</b>를 누르면 홈 화면에 둘리눈 아이콘이 생겨요.</p>
+    <p style="font-size:20px; margin:10px 0; color:#555;">홈 화면 아이콘으로 처음 열면 이용 코드를 한 번 더 넣어 주세요(아이폰은 홈 화면 앱의 저장 공간이 따로예요). 카메라·마이크를 물으면 「허용」을 눌러 주세요.</p>
+    <button class="btn" id="btnIosOk">알겠어요</button>
+  </div>
+</section>
+
 <section id="settings">
   <header><h1>설정</h1><button id="closeSet">닫기</button></header>
   <main>
@@ -138,6 +170,11 @@ const RELAY = 'https://script.google.com/macros/s/AKfycbxI_imGqmUQ3LRvAXF6FjNtb0
 const KEY = { code:'dooli-eye-code', rate:'dooli-eye-rate', conv:'dooli-eye-conv', trTts:'dooli-eye-tr-tts' }; // 저장 키는 dooli-eye- 접두어만
 ['dooli-eye-model', 'dooli-eye-model-v2'].forEach(k => localStorage.removeItem(k)); // 모델은 이제 자동(중계가 고름)
 const $ = id => document.getElementById(id);
+const UA = navigator.userAgent || '';
+const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_STANDALONE = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+// 다른 앱 안 브라우저(텔레그램·카톡·네이버·인스타 등) 또는 사파리가 아닌 브라우저
+const IS_INAPP = IS_IOS && (/Telegram|KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|DaumApps|CriOS|FxiOS|EdgiOS|Whale/i.test(UA) || !/Safari\//.test(UA));
 
 // ===== 입력 장치 (나중에 AI 안경 카메라·마이크로 바꿀 때 이 부분만 교체) =====
 // Input.camera: start() / capture() → JPEG dataURL(긴 변 1024 이하, 품질 0.8)
@@ -189,8 +226,12 @@ const PhoneMic = {
         for (let i = 0; i < ev.results.length; i++) { t += ev.results[i][0].transcript; if (ev.results[i].isFinal) finalText = t; }
         lastText = t; onPartial && onPartial(t);
       };
-      r.onerror = ev => { r._err = ev.error; };
-      r.onend = () => { this.rec = null; resolve(r._err && !lastText ? (r._err === 'not-allowed' ? null : '') : (finalText || lastText).trim()); };
+      // iOS: 홈 화면 앱에서는 service-not-allowed 등으로 막힐 수 있음 → null(글 입력으로)
+      const BLOCKED = ['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'];
+      let done = false; const finish = v => { if (done) return; done = true; clearTimeout(guard); this.rec = null; resolve(v); };
+      const guard = setTimeout(() => { try { r.stop(); } catch (e) {} setTimeout(() => finish((finalText || lastText).trim() || ''), 800); }, 12000);
+      r.onerror = ev => { r._err = ev.error; if (BLOCKED.includes(ev.error)) PhoneMic.blocked = true; };
+      r.onend = () => finish(r._err && !lastText ? (BLOCKED.includes(r._err) ? null : '') : (finalText || lastText).trim());
       try { r.start(); } catch (e) { resolve(null); }
     });
   },
@@ -336,11 +377,11 @@ function setAuto(on) {
 }
 
 async function hear() {
-  if (!Input.mic.supported()) { openType(); status('이 폰에서는 말 듣기가 안 돼요. 글로 적어 주세요.'); return null; }
+  if (!Input.mic.supported() || PhoneMic.blocked) { openType(); status(IS_IOS ? '글 칸을 누른 뒤 키보드의 마이크 버튼으로 말하면 글자로 들어갑니다.' : '이 폰에서는 말 듣기가 안 돼요. 글로 적어 주세요.'); return null; }
   Voice.stop(); status('말씀하세요… 듣는 중', true);
   const t = await Input.mic.listen({ onPartial: p => { $('qText').textContent = '듣는 중: ' + p; } });
   status('');
-  if (t === null) { openType(); status('마이크를 쓸 수 없어요. 글로 적어 주세요.'); return null; }
+  if (t === null) { openType(); status(IS_IOS ? '글 칸을 누른 뒤 키보드의 마이크 버튼으로 말하면 글자로 들어갑니다.' : '마이크를 쓸 수 없어요. 글로 적어 주세요.'); return null; }
   return t;
 }
 
@@ -403,8 +444,10 @@ $('btnSend').onclick = async () => {
   const files = shots.map((s, i) => dataUrlToFile(s, '둘리눈_' + stamp + '_' + (i + 1) + '.jpg'));
   try {
     if (navigator.share && (!files.length || (navigator.canShare && navigator.canShare({ files })))) {
+      // 아이폰은 사진과 글을 함께 공유하면 글이 빠질 때가 있어 글을 미리 복사해 둠 (기다리지 않음: 공유는 터치 직후에 불러야 함)
+      if (IS_IOS && files.length && navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
       await navigator.share(files.length ? { files, text, title: '둘리눈' } : { text, title: '둘리눈' });
-      status('공유 창에서 텔레그램 둘리 방을 고르세요.'); return;
+      status(IS_IOS && files.length ? '텔레그램 둘리 방에 보내세요. 글이 빠졌으면 길게 눌러 붙여넣기 하세요(복사해 뒈어요).' : '공유 창에서 텔레그램 둘리 방을 고르세요.'); return;
     }
   } catch (e) { if (e.name === 'AbortError') { status('보내기를 취소했어요.'); return; } }
   // 공유가 안 되면: 사진 저장 + 글 복사
@@ -432,9 +475,36 @@ $('btnSave').onclick = () => {
   $('settings').classList.remove('show'); status('저장했어요.');
 };
 
+// ===== 아이폰 대응 =====
+// iOS 사파리는 소리(말하기·샑 소리)를 사용자가 화면을 누른 뒤에만 허용 → 첫 터치 때 한 번 풀어 둠
+function unlockAudio() {
+  try { if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'ko-KR'; speechSynthesis.speak(u); speechSynthesis.getVoices(); } } catch (e) {}
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) {}
+  document.removeEventListener('touchend', unlockAudio, true); document.removeEventListener('click', unlockAudio, true);
+}
+document.addEventListener('touchend', unlockAudio, true); document.addEventListener('click', unlockAudio, true);
+function showIosGuide() {
+  if (!IS_IOS || IS_STANDALONE || localStorage.getItem('dooli-eye-ios-guide') === '1') return false;
+  $('iosInApp').style.display = IS_INAPP ? 'block' : 'none';
+  $('iosGuide').style.display = 'block';
+  return true;
+}
+$('btnIosOk').onclick = () => {
+  $('iosGuide').style.display = 'none';
+  if (!IS_INAPP) localStorage.setItem('dooli-eye-ios-guide', '1'); // 다른 앱 안이면 Safari에서 다시 보여 줌
+  if (!localStorage.getItem(KEY.code)) openSettings();
+};
+
+// 앱을 다시 열면(특히 아이폰 홈 화면 앱) 카메라가 꺼져 있을 수 있어 다시 켬
+function camAlive() { const s = PhoneCamera.stream; return s && s.getVideoTracks().some(t => t.readyState === 'live'); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { if (autoTimer) setAuto(false); return; }
+  if (!camAlive()) PhoneCamera.start(); else $('video').play().catch(() => {});
+});
+
 // ===== 시작 =====
 Input.camera.start();
-if (!localStorage.getItem(KEY.code)) setTimeout(openSettings, 300);
+if (!showIosGuide() && !localStorage.getItem(KEY.code)) setTimeout(openSettings, 300);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
