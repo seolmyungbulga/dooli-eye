@@ -106,14 +106,15 @@
     <button class="btn sub" id="btnTestVoice">목소리 들어 보기</button>
 
     <button class="btn" id="btnSave">저장하고 닫기</button>
-    <div class="small">버전 0.1 시험판. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
+    <div class="small">버전 0.2 시험판. 모르는 것은 인터넷에서 찾아보고 답합니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
   </main>
 </section>
 
 <script>
 // ===== 고정값 =====
 const RELAY = 'https://script.google.com/macros/s/AKfycbxI_imGqmUQ3LRvAXF6FjNtb0ZqCgeWrMfM3KVwChqXPdwA_QsObXtlvUaIrHmrqdld/exec';
-const KEY = { code:'dooli-eye-code', model:'dooli-eye-model', rate:'dooli-eye-rate' }; // 저장 키는 dooli-eye- 접두어만
+const KEY = { code:'dooli-eye-code', model:'dooli-eye-model-v2', rate:'dooli-eye-rate' }; // 저장 키는 dooli-eye- 접두어만 (model-v2: 기본 「자세히」로 한 번 초기화)
+localStorage.removeItem('dooli-eye-model'); // 옛 모델 설정(빠르게)은 버림
 const $ = id => document.getElementById(id);
 
 // ===== 입력 장치 (나중에 AI 안경 카메라·마이크로 바꿀 때 이 부분만 교체) =====
@@ -195,11 +196,11 @@ async function ask(text, image) {
   const code = localStorage.getItem(KEY.code) || '';
   if (!code) { $('answer').textContent = '설정에서 이용 코드를 먼저 넣어 주세요.'; Voice.say('설정에서 이용 코드를 먼저 넣어 주세요.'); return; }
   $('qText').textContent = text ? '질문: ' + text : (image ? '질문: (사진만)' : '');
-  $('answer').textContent = '생각하는 중입니다…'; status('둘리에게 묻는 중', false);
+  $('answer').textContent = '찾아보는 중입니다… 잠시만 기다려 주세요.'; status('둘리에게 묻는 중', false);
   const t0 = Date.now();
   try {
     const res = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ code, text: text || '', image: image ? image.split(',')[1] : '', model: localStorage.getItem(KEY.model) || 'fast' }) });
+      body: JSON.stringify({ code, text: text || '', image: image ? image.split(',')[1] : '', model: localStorage.getItem(KEY.model) || 'smart' }) });
     const j = await res.json();
     const a = j.answer || j.error || '답을 받지 못했습니다.';
     $('answer').textContent = a; status(((Date.now() - t0) / 1000).toFixed(1) + '초 걸림');
@@ -276,7 +277,7 @@ function segInit(id, key, def) {
   box.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === cur); b.onclick = () => { box.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); }; });
 }
 function segVal(id) { const b = $(id).querySelector('button.on'); return b ? b.dataset.v : null; }
-function openSettings() { $('setCode').value = localStorage.getItem(KEY.code) || ''; $('setCode').type = 'password'; segInit('segModel', KEY.model, 'fast'); segInit('segRate', KEY.rate, '1'); $('settings').classList.add('show'); }
+function openSettings() { $('setCode').value = localStorage.getItem(KEY.code) || ''; $('setCode').type = 'password'; segInit('segModel', KEY.model, 'smart'); segInit('segRate', KEY.rate, '1'); $('settings').classList.add('show'); }
 $('openSet').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').classList.remove('show');
 $('btnShowCode').onclick = () => { $('setCode').type = $('setCode').type === 'password' ? 'text' : 'password'; };
