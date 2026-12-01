@@ -122,7 +122,10 @@
     <button class="btn tr" id="btnTr">번역</button>
     <button class="btn tr" id="btnAutoTr">자동 번역 ○</button>
   </div>
-  <button class="btn look" id="btnLook">자동 보기 켜기</button>
+  <div class="row">
+    <button class="btn look" id="btnLook">자동 보기 켜기</button>
+    <button class="btn look" id="btnLookNow" style="flex:0.8">지금 보기</button>
+  </div>
   <div class="seg lk" id="segLook">
     <button data-v="solve">문제 풀이</button>
     <button data-v="read">읽어 주기</button>
@@ -218,7 +221,7 @@
     </div>
 
     <button class="btn" id="btnSave">저장하고 닫기</button>
-    <div class="small">버전 0.8 시험판. 「자동 보기」는 비추고 1초 멈추면 문제 풀이·읽어 주기·이게 뭐야를 해 주고 10분 뒤 저절로 꺼집니다. 아이폰에서는 말하기를 키보드 마이크(받아쓰기)로 합니다. 번역은 카메라 아래 칸에 나오고, 칸을 누르면 크게 보입니다. 카메라 화면을 누르면 그 자리에 초점을 맞쵥니다(안드로이드 일부). 「번역」은 누르는 즉시 찍어 번역하고, 「자동 번역」을 켜면 글자에 2초 대고 있을 때 저절로 번역합니다. 이어서 물으면 앞 대화를 기억하고, 10분 넘게 안 쓰면 새 대화로 시작합니다. 대화 기록은 이 폰에만 남습니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
+    <div class="small">버전 0.9 시험판. 「지금 보기」는 누르는 즉시 보냅니다(모니터 화면처럼 자동 보기가 잘 안 잡힐 때). 「자동 보기」는 비추고 1초 멈추면 문제 풀이·읽어 주기·이게 뭐야를 해 주고 10분 뒤 저절로 꺼집니다. 아이폰에서는 말하기를 키보드 마이크(받아쓰기)로 합니다. 번역은 카메라 아래 칸에 나오고, 칸을 누르면 크게 보입니다. 카메라 화면을 누르면 그 자리에 초점을 맞쵥니다(안드로이드 일부). 「번역」은 누르는 즉시 찍어 번역하고, 「자동 번역」을 켜면 글자에 2초 대고 있을 때 저절로 번역합니다. 이어서 물으면 앞 대화를 기억하고, 10분 넘게 안 쓰면 새 대화로 시작합니다. 대화 기록은 이 폰에만 남습니다. 사진과 질문은 답을 받을 때만 둘리 중계로 보내고, 따로 저장하지 않습니다.</div>
   </main>
 </section>
 
@@ -264,8 +267,13 @@ const PhoneCamera = {
     const v = $('video'); if (!this.stream || !v.videoWidth) return null;
     const c = this._sc || (this._sc = document.createElement('canvas')); c.width = 32; c.height = 24;
     const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, 32, 24);
-    const d = x.getImageData(0, 0, 32, 24).data, g = new Uint8Array(32 * 24);
-    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
+    const d = x.getImageData(0, 0, 32, 24).data, raw = new Float32Array(32 * 24);
+    for (let i = 0; i < raw.length; i++) raw[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
+    // 모니터·형광등 깜빡임(화면 전체 밝기 변화)과 모아레(잔무늬)를 덜 타도록: 2x2 평균(16x12) 후 평균 밝기 빼기
+    const g = new Uint8Array(16 * 12); let sum = 0; const s = new Float32Array(16 * 12);
+    for (let yy = 0; yy < 12; yy++) for (let xx = 0; xx < 16; xx++) { const a = (yy * 2) * 32 + xx * 2; const val = (raw[a] + raw[a + 1] + raw[a + 32] + raw[a + 33]) / 4; s[yy * 16 + xx] = val; sum += val; }
+    const mean = sum / s.length;
+    for (let i = 0; i < s.length; i++) g[i] = Math.max(0, Math.min(255, Math.round(s[i] - mean + 128)));
     return g;
   }
 };
@@ -688,7 +696,7 @@ $('btnIosOk').onclick = () => {
 
 // ===== 자동 보기 (문제 풀이 / 읽어 주기 / 이게 뭐야) =====
 // 화면이 1초쯤 멈추고, 지난번과 다른 장면이고, 3초가 지났고, 읽어 주는 중이 아닐 때만 보냄. 켜고 10분 뒤 저절로 꺼짐.
-const LOOK = { timer: null, until: 0, prevSig: null, stillSince: 0, sentSig: null, lastSentAt: 0, busy: false,
+const LOOK = { timer: null, until: 0, prevSig: null, stillSince: 0, sentSig: null, lastSentAt: 0, busy: false, gen: 0, hist: [], STILL_MAX: 30,
   TICK: 250, STILL: 6, STILL_MS: 1000, NEW_SCENE: 14, GAP_MS: 3000, MAX_MS: 10 * 60 * 1000 };
 const LOOK_LABEL = { solve: '(문제 풀이)', read: '(읽어 주기)', what: '(이게 뭐야)' };
 const LOOK_Q = { solve: '이 문제를 풀어 줘', read: '이 글자를 읽어 줘', what: '이게 뭐야?' };
@@ -696,28 +704,43 @@ function lookKind() { return localStorage.getItem(KEY.lookKind) || 'solve'; }
 function lookSegPaint() { document.querySelectorAll('#segLook button').forEach(b => b.classList.toggle('on', b.dataset.v === lookKind())); }
 document.querySelectorAll('#segLook button').forEach(b => b.onclick = () => { localStorage.setItem(KEY.lookKind, b.dataset.v); lookSegPaint(); LOOK.sentSig = null; });
 lookSegPaint();
-async function lookNow() {
+async function lookNow(manual) {
   const code = localStorage.getItem(KEY.code) || ''; if (!code) { setLook(false); openSettings(); return; }
-  LOOK.busy = true; const kind = lookKind();
+  if (LOOK.busy) return;
+  LOOK.busy = true; const kind = lookKind(); const gen = LOOK.gen;
+  const ctl = window.AbortController ? new AbortController() : null; const limit = kind === 'solve' ? 45000 : 25000;
+  const killer = setTimeout(() => { try { ctl && ctl.abort(); } catch (e) {} }, limit);
+  const t0 = Date.now();
   try {
-    const img = await Input.camera.capture(1024, 0.75); if (!img) return;
-    if (!$('trWrap').classList.contains('show')) trShow(LOOK_LABEL[kind], '보는 중…'); else $('trLang').textContent = '보는 중…';
-    const t0 = Date.now();
-    const res = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    const img = await Input.camera.capture(1024, 0.75);
+    if (!img) { trShow(LOOK_LABEL[kind], '카메라 사진을 못 찍었어요. 카메라 허용을 확인해 주세요.'); return; }
+    trShow(LOOK_LABEL[kind], kind === 'solve' ? '푸는 중… (긴 문제는 10초 안팎)' : '보는 중…');
+    const res = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctl ? ctl.signal : undefined,
       body: JSON.stringify({ code, mode: 'look', kind, image: img.split(',')[1] }) });
-    const j = await res.json();
-    if (!LOOK.timer) return; // 그사이 꺼졌으면 표시하지 않음
-    const a = j.answer || j.error || '답을 받지 못했습니다.';
-    trShow(LOOK_LABEL[kind], a); status('자동 보기 ' + ((Date.now() - t0) / 1000).toFixed(1) + '초');
-    if (j.answer) { lastTr = { img, text: a, q: LOOK_Q[kind] }; $('btnTrAsk').style.visibility = 'visible'; Voice.say(a); }
-  } catch (e) { trShow(LOOK_LABEL[kind], '인터넷 연결을 확인해 주세요.'); }
-  finally { LOOK.busy = false; }
+    let j; try { j = await res.json(); } catch (e) { j = { error: '중계 서버가 이상한 답을 보냈어요(' + res.status + '). 「지금 보기」를 다시 눌러 주세요.' }; }
+    if (!manual && gen !== LOOK.gen) return; // 그사이 자동 보기를 껌으면 표시하지 않음
+    const sec = ((Date.now() - t0) / 1000).toFixed(1);
+    if (j.answer) {
+      trShow(LOOK_LABEL[kind], j.answer); status((manual ? '지금 보기 ' : '자동 보기 ') + sec + '초');
+      lastTr = { img, text: j.answer, q: LOOK_Q[kind] }; $('btnTrAsk').style.visibility = 'visible'; Voice.say(j.answer);
+    } else {
+      trShow(LOOK_LABEL[kind] + ' 안 됨', '답을 못 받았어요: ' + (j.error || '이유를 알 수 없음') + '\n「지금 보기」로 다시 해 보세요.'); status('실패 ' + sec + '초');
+    }
+  } catch (e) {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    trShow(LOOK_LABEL[kind] + ' 안 됨', e && e.name === 'AbortError' ? '답이 ' + sec + '초가 지나도 안 와서 멈췄어요. 문제를 하나씩 비추고 「지금 보기」를 눌러 주세요.' : '인터넷 연결을 확인해 주세요.');
+  }
+  finally { clearTimeout(killer); LOOK.busy = false; }
 }
 function lookTick() {
   const now = Date.now();
   if (now > LOOK.until) { setLook(false); status('자동 보기를 10분이 지나 껌어요. 다시 켜려면 버튼을 누르세요.'); return; }
   const sig = Input.camera.signature(); if (!sig) return;
-  const moving = sigDiff(sig, LOOK.prevSig) > LOOK.STILL;
+  // 멈춤 판정: 기본 기준(STILL) 또는 최근 3초의 가장 작은 흔들림(모니터 깜빡임 등 바탕 떨림)의 2.5배까지는 멈춘 것으로 본다
+  const dv = sigDiff(sig, LOOK.prevSig);
+  LOOK.hist.push([now, dv]); while (LOOK.hist.length && now - LOOK.hist[0][0] > 3000) LOOK.hist.shift();
+  const floor = LOOK.hist.length >= 6 ? Math.min.apply(null, LOOK.hist.map(h => h[1])) : 0;
+  const moving = dv > Math.max(LOOK.STILL, Math.min(floor * 2.5, LOOK.STILL_MAX));
   if (moving) LOOK.stillSince = now;
   LOOK.prevSig = sig;
   if (moving && LOOK.sentSig && sigDiff(sig, LOOK.sentSig) >= LOOK.NEW_SCENE) trStale();
@@ -730,7 +753,7 @@ function lookTick() {
   lookNow();
 }
 function setLook(on) {
-  clearInterval(LOOK.timer); LOOK.timer = null;
+  clearInterval(LOOK.timer); LOOK.timer = null; LOOK.gen++; LOOK.hist = [];
   $('btnLook').textContent = on ? '자동 보기 끄기' : '자동 보기 켜기';
   $('btnLook').classList.toggle('on', on);
   if (on) {
@@ -742,6 +765,7 @@ function setLook(on) {
   } else { $('trWrap').classList.remove('stale'); }
 }
 $('btnLook').onclick = () => setLook(!LOOK.timer);
+$('btnLookNow').onclick = () => { LOOK.lastSentAt = Date.now(); LOOK.sentSig = Input.camera.signature(); lookNow(true); };
 
 // ===== 첫 화면 용도 고르기 =====
 $('pickAsk').onclick = () => { $('pick').classList.add('hide'); if (!camAlive()) PhoneCamera.start(); };
