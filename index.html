@@ -100,7 +100,7 @@
 <section id="pick">
   <h2>무엇을 할까요?</h2>
   <button class="ask" id="pickAsk">물어보기<small>찍고 묻기 · 번역 · 자동 보기 (AI 사용)</small></button>
-  <button class="rec" id="pickRec">촬영<small>준비 중입니다</small></button>
+  <button class="rec" id="pickRec">둘리 라이브<small>말로 다 해요 · 통역 · 길 안내 · 문제 풀이</small></button>
 </section>
 
 <main id="home">
@@ -227,7 +227,10 @@
 
 <script>
 // ===== 고정값 =====
-const RELAY = 'https://script.google.com/macros/s/AKfycbxI_imGqmUQ3LRvAXF6FjNtb0ZqCgeWrMfM3KVwChqXPdwA_QsObXtlvUaIrHmrqdld/exec';
+// 설치 주소(…/#s=…)로 받은 중계 주소·이용 코드는 이 폰에만 저장한다. 공개 코드에는 중계 주소를 두지 않는다. (#뒤는 서버로 가지 않음)
+(function () { try { const m = location.hash.match(/[#&]s=([^&]+)/); if (m) { const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (o.r) localStorage.setItem('dooli-eye-relay', o.r); if (o.c) localStorage.setItem('dooli-eye-code', o.c); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {} })();
+const RELAY = localStorage.getItem('dooli-eye-relay') || '';
+if (!RELAY) setTimeout(() => alert('둘리가 보내 드린 「설치 주소」를 이 폰에서 한 번 눌러 주세요. 그래야 둘리와 연결돼요.'), 800);
 const KEY = { code:'dooli-eye-code', rate:'dooli-eye-rate', conv:'dooli-eye-conv', trTts:'dooli-eye-tr-tts', lookKind:'dooli-eye-look-kind' }; // 저장 키는 dooli-eye- 접두어만
 ['dooli-eye-model', 'dooli-eye-model-v2'].forEach(k => localStorage.removeItem(k)); // 모델은 이제 자동(중계가 고름)
 const $ = id => document.getElementById(id);
@@ -665,7 +668,7 @@ $('openSet').onclick = openSettings;
 $('closeSet').onclick = () => $('settings').classList.remove('show');
 $('btnShowCode').onclick = () => { $('setCode').type = $('setCode').type === 'password' ? 'text' : 'password'; };
 $('btnDelCode').onclick = () => { localStorage.removeItem(KEY.code); $('setCode').value = ''; };
-$('btnTestVoice').onclick = () => { const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r); Voice.say('안녕하세요, 설명불가님. 둘리입니다.'); };
+$('btnTestVoice').onclick = () => { const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r); Voice.say('안녕하세요. 둘리입니다.'); };
 $('btnSave').onclick = () => {
   const c = $('setCode').value.trim(); if (c) localStorage.setItem(KEY.code, c); else localStorage.removeItem(KEY.code);
   const r = segVal('segRate'); if (r) localStorage.setItem(KEY.rate, r);
@@ -769,7 +772,7 @@ $('btnLookNow').onclick = () => { LOOK.lastSentAt = Date.now(); LOOK.sentSig = I
 
 // ===== 첫 화면 용도 고르기 =====
 $('pickAsk').onclick = () => { $('pick').classList.add('hide'); if (!camAlive()) PhoneCamera.start(); };
-$('pickRec').onclick = () => { $('pickRec').querySelector('small').textContent = '준비 중입니다. 곧 만들어 드릴게요.'; };
+$('pickRec').onclick = () => { location.href = './live.html'; };
 $('openPick').onclick = () => { setLook(false); if (autoTimer) setAuto(false); $('pick').classList.remove('hide'); };
 
 // 앱을 다시 열면(특히 아이폰 홈 화면 앱) 카메라가 꺼져 있을 수 있어 다시 켬

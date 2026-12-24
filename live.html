@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>둘리 라이브</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, -apple-system, "Noto Sans KR", sans-serif; overflow: hidden; touch-action: manipulation; }
+  #video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #111; }
+  #top { position: fixed; top: env(safe-area-inset-top, 0); left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+  #top a { color: #fff; text-decoration: none; background: rgba(0,0,0,.45); padding: 8px 12px; border-radius: 18px; font-size: 16px; }
+  #st { flex: 1; text-align: center; background: rgba(0,0,0,.55); padding: 8px 12px; border-radius: 18px; font-size: 17px; }
+  #st.on { background: rgba(27,94,60,.85); }
+  #st.talk { background: rgba(21,101,192,.85); }
+  #nav { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 58px); left: 12px; right: 12px; background: rgba(255,255,255,.94); color: #111; border-radius: 16px; padding: 12px 44px 12px 14px; display: none; }
+  #nav.show { display: block; }
+  #navMain { font-size: 24px; font-weight: 700; line-height: 1.3; }
+  #navSub { font-size: 16px; color: #444; margin-top: 4px; }
+  #navX { position: absolute; top: 6px; right: 6px; width: 34px; height: 34px; border: 0; border-radius: 17px; background: #ddd; font-size: 18px; }
+  #ans { position: fixed; left: 10px; right: 10px; top: calc(env(safe-area-inset-top, 0px) + 58px); bottom: 170px; background: rgba(255,255,255,.97); color: #111; border-radius: 16px; padding: 14px; font-size: 20px; line-height: 1.55; overflow: auto; display: none; white-space: pre-wrap; }
+  #ans.show { display: block; }
+  #ans .h { font-size: 15px; color: #1b5e3c; font-weight: 700; margin-bottom: 6px; }
+  #cap { position: fixed; left: 12px; right: 12px; bottom: 150px; font-size: 20px; line-height: 1.45; text-shadow: 0 1px 3px #000, 0 0 8px #000; max-height: 32vh; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  #cap .u { color: #ffe082; }
+  #cap .d { color: #fff; }
+  #bottom { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 22px); display: flex; justify-content: center; }
+  #go { width: 200px; height: 96px; border-radius: 48px; border: 0; font-size: 26px; font-weight: 700; background: #1b5e3c; color: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+  #go.live { background: #c62828; }
+  #lvl { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 124px); transform: translateX(-50%); width: 120px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+  #lvl i { display: block; height: 100%; width: 0; background: #69f0ae; }
+  #codeBox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; align-items: center; justify-content: center; padding: 20px; }
+  #codeBox.show { display: flex; }
+  #codeBox div { background: #fff; color: #111; border-radius: 16px; padding: 18px; width: 100%; max-width: 420px; font-size: 18px; }
+  #codeBox input { width: 100%; font-size: 20px; padding: 10px; margin: 12px 0; border: 1px solid #999; border-radius: 10px; }
+  #codeBox button { width: 100%; font-size: 20px; padding: 12px; border: 0; border-radius: 12px; background: #1b5e3c; color: #fff; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<div id="top"><a href="./index.html">처음</a><div id="st">「둘리 부르기」를 누르고 말씀하세요</div></div>
+<div id="nav"><div id="navMain"></div><div id="navSub"></div><button id="navX" aria-label="길 안내 끝">×</button></div>
+<div id="ans"></div>
+<div id="cap"></div>
+<div id="lvl"><i></i></div>
+<div id="bottom"><button id="go">둘리 부르기</button></div>
+<div id="codeBox"><div>이용 코드를 넣어 주세요.<input id="codeIn" type="password" autocomplete="off"><button id="codeOk">확인</button></div></div>
+
+<script>
+'use strict';
+// 둘리 라이브 1판 (2026-12-24): 한 화면에서 말로 다 한다. 대화·통역·카메라 = 재미니 라이브, 문제 풀이 = 중계(클로드), 걷는 길 = 폰 혼자(OSRM + 폰 음성)
+// 설치 주소(…/#s=…)로 받은 중계 주소·이용 코드는 이 폰에만 저장한다. 공개 코드에는 중계 주소를 두지 않는다. (#뒤는 서버로 가지 않음)
+(function () { try { const m = location.hash.match(/[#&]s=([^&]+)/); if (m) { const o = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); if (o.r) localStorage.setItem('dooli-eye-relay', o.r); if (o.c) localStorage.setItem('dooli-eye-code', o.c); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {} })();
+const RELAY = localStorage.getItem('dooli-eye-relay') || '';
+if (!RELAY) setTimeout(() => alert('둘리가 보내 드린 「설치 주소」를 이 폰에서 한 번 눌러 주세요. 그래야 둘리와 연결돼요.'), 800);
+const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
+const MODEL = 'models/gemini-live-1';
+const KEY_CODE = 'dooli-eye-code';
+const IDLE_MS = 3 * 60 * 1000; // 3분 동안 말이 없으면 라이브를 쉬게 한다(돈 아끼기). 길 안내는 계속된다.
+const $ = id => document.getElementById(id);
+
+// ---------- 화면 ----------
+function st(t, cls) { const e = $('st'); e.textContent = t; e.className = cls || ''; }
+const CAP = [];
+function cap(kind, text, append) {
+  if (!text) return;
+  const last = CAP[CAP.length - 1];
+  if (append && last && last.k === kind && !last.closed) last.t += text; else CAP.push({ k: kind, t: text });
+  while (CAP.length > 4) CAP.shift();
+  $('cap').innerHTML = CAP.map(c => '<div class="' + c.k + '">' + (c.k === 'u' ? '나: ' : '둘리: ') + c.t.replace(/[<>&]/g, s => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[s])) + '</div>').join('');
+}
+function showAns(title, text) { const a = $('ans'); a.innerHTML = ''; const h = document.createElement('div'); h.className = 'h'; h.textContent = title + '  (누르면 닫혀요)'; a.appendChild(h); a.appendChild(document.createTextNode(text)); a.classList.add('show'); }
+$('ans').onclick = () => $('ans').classList.remove('show');
+
+// ---------- 카메라·마이크 ----------
+let stream = null;
+async function startMedia() {
+  if (stream && stream.getTracks().every(t => t.readyState === 'live')) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+  });
+  $('video').srcObject = stream; await $('video').play().catch(() => {});
+  return stream;
+}
+function grab(maxSide, q) {
+  const v = $('video'); if (!v.videoWidth) return null;
+  const s = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s);
+  c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', q).split(',')[1];
+}
+
+// 마이크 → 16kHz 16비트 PCM (AudioWorklet 안에서 줄여서 보냄)
+const WORKLET = `class P extends AudioWorkletProcessor{constructor(){super();this.r=sampleRate/16000;this.acc=0;this.buf=new Int16Array(1600);this.n=0;}
+process(i){const ch=i[0]&&i[0][0];if(!ch)return true;let pk=0;for(let k=0;k<ch.length;k++){this.acc+=1;if(this.acc>=this.r){this.acc-=this.r;let s=Math.max(-1,Math.min(1,ch[k]));const a=s<0?-s:s;if(a>pk)pk=a;this.buf[this.n++]=s<0?s*0x8000:s*0x7fff;if(this.n>=this.buf.length){this.port.postMessage({pcm:this.buf.buffer.slice(0),pk});this.n=0;pk=0;}}}return true;}}
+registerProcessor('p16',P);`;
+let micCtx = null, micNode = null, micSrc = null;
+async function startMic() {
+  micCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const url = URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }));
+  await micCtx.audioWorklet.addModule(url);
+  micSrc = micCtx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+  micNode = new AudioWorkletNode(micCtx, 'p16');
+  micNode.port.onmessage = e => {
+    $('lvl').firstChild.style.width = Math.min(100, Math.round(e.data.pk * 160)) + '%';
+    if (e.data.pk > 0.08) lastVoice = Date.now();
+    if (ws && ws.readyState === 1 && ready) ws.send(JSON.stringify({ realtimeInput: { audio: { data: b64(e.data.pcm), mimeType: 'audio/pcm;rate=16000' } } }));
+  };
+  micSrc.connect(micNode);
+  if (micCtx.state === 'suspended') await micCtx.resume();
+}
+function stopMic() { try { micSrc && micSrc.disconnect(); micNode && micNode.disconnect(); micCtx && micCtx.close(); } catch (e) {} micCtx = micNode = micSrc = null; $('lvl').firstChild.style.width = '0'; }
+function b64(buf) { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+
+// 재미니 목소리(24kHz PCM) 재생
+let outCtx = null, playAt = 0; const playing = new Set();
+function ensureOut() { if (!outCtx) outCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 }); if (outCtx.state === 'suspended') outCtx.resume(); }
+function playPcm(b64data) {
+  ensureOut();
+  const bin = atob(b64data); const n = bin.length >> 1; const f = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 0x8000) v -= 0x10000; f[i] = v / 0x8000; }
+  const buf = outCtx.createBuffer(1, n, 24000); buf.copyToChannel(f, 0);
+  const src = outCtx.createBufferSource(); src.buffer = buf; src.connect(outCtx.destination);
+  const t = Math.max(outCtx.currentTime + 0.03, playAt); src.start(t); playAt = t + buf.duration;
+  playing.add(src); src.onended = () => { playing.delete(src); if (!playing.size && live) st('듣고 있어요', 'on'); };
+  st('둘리가 말하는 중', 'talk'); lastVoice = Date.now();
+}
+function stopPlay() { playing.forEach(s => { try { s.stop(); } catch (e) {} }); playing.clear(); playAt = 0; }
+function dooliTalking() { return playing.size > 0; }
+
+// 폰 자체 목소리(길 안내용, AI 안 씀)
+function say(t) {
+  try { if (!('speechSynthesis' in window)) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; u.rate = 1.0;
+    const v = speechSynthesis.getVoices().find(x => /ko/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch (e) {}
+}
+
+// ---------- 위치 ----------
+let lastFix = null;
+function getPos(timeout) {
+  return new Promise((res, rej) => {
+    if (lastFix && Date.now() - lastFix.t < 15000) return res(lastFix);
+    navigator.geolocation.getCurrentPosition(p => { lastFix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; res(lastFix); },
+      e => rej(e), { enableHighAccuracy: true, timeout: timeout || 12000, maximumAge: 10000 });
+  });
+}
+async function reverse(lat, lng) {
+  try { const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=ko&lat=' + lat + '&lon=' + lng); const j = await r.json(); return j.display_name || ''; } catch (e) { return ''; }
+}
+async function findPlace(q, near) {
+  // 1) 가까운 곳 우선(포톤), 2) 노미나팀
+  try {
+    let u = 'https://photon.komoot.io/api/?limit=5&q=' + encodeURIComponent(q); if (near) u += '&lat=' + near.lat + '&lon=' + near.lng;
+    const j = await (await fetch(u)).json(); const f = (j.features || [])[0];
+    if (f) { const p = f.properties; return { name: p.name || q, lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], where: [p.street, p.district, p.city, p.country].filter(Boolean).join(' ') }; }
+  } catch (e) {}
+  try {
+    let u = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=ko&q=' + encodeURIComponent(q);
+    if (near) u += '&viewbox=' + (near.lng - 0.3) + ',' + (near.lat + 0.3) + ',' + (near.lng + 0.3) + ',' + (near.lat - 0.3);
+    const j = await (await fetch(u)).json(); if (j[0]) return { name: q, lat: +j[0].lat, lng: +j[0].lon, where: j[0].display_name };
+  } catch (e) {}
+  return null;
+}
+function dist(a, b) { const R = 6371000, r = Math.PI / 180; const x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.sqrt(x * x + y * y) * R; }
+
+// ---------- 걷는 길 안내 (폰 혼자) ----------
+const NAV = { on: false, dest: null, steps: [], line: [], i: 0, pre: {}, watch: null, off: 0, lastRe: 0, remain: 0 };
+function koStep(s) {
+  const m = s.maneuver, mod = m.modifier || '', name = s.name ? s.name + ' 방향, ' : '';
+  const dir = { left: '왼쪽으로 도세요', right: '오른쪽으로 도세요', 'slight left': '왼쪽으로 살짝 꺾으세요', 'slight right': '오른쪽으로 살짝 꺾으세요',
+    'sharp left': '왼쪽으로 크게 꺾으세요', 'sharp right': '오른쪽으로 크게 꺾으세요', straight: '곧장 가세요', uturn: '뒤로 돌아가세요' }[mod] || '계속 가세요';
+  if (m.type === 'depart') return name + '출발하세요';
+  if (m.type === 'arrive') return '도착했어요';
+  if (m.type === 'roundabout' || m.type === 'rotary') return '회전 교차로에서 ' + (m.exit || 1) + '번째 길로 나가세요';
+  if (m.type === 'continue' || m.type === 'new name') return mod.indexOf('left') >= 0 || mod.indexOf('right') >= 0 ? name + dir : '길 따라 계속 가세요';
+  return name + dir;
+}
+async function routeTo(dest, from) {
+  const u = 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/' + from.lng + ',' + from.lat + ';' + dest.lng + ',' + dest.lat + '?steps=true&overview=full&geometries=geojson';
+  const j = await (await fetch(u)).json(); if (!j.routes || !j.routes[0]) throw new Error('길을 못 찾았어요');
+  const r = j.routes[0];
+  NAV.steps = r.legs[0].steps.map(s => ({ lat: s.maneuver.location[1], lng: s.maneuver.location[0], text: koStep(s), type: s.maneuver.type, d: s.distance }));
+  NAV.line = r.geometry.coordinates.map(c => ({ lat: c[1], lng: c[0] }));
+  NAV.i = 1; NAV.pre = {}; NAV.off = 0; NAV.remain = r.distance;
+  return r;
+}
+function offRoute(p) { let best = 1e9; for (let k = 0; k < NAV.line.length - 1; k++) { const a = NAV.line[k], b = NAV.line[k + 1]; best = Math.min(best, segDist(p, a, b)); } return best; }
+function segDist(p, a, b) { const r = Math.PI / 180, c = Math.cos(p.lat * r), ax = (a.lng - p.lng) * c, ay = a.lat - p.lat, bx = (b.lng - p.lng) * c, by = b.lat - p.lat;
+  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy; let t = L ? -(ax * dx + ay * dy) / L : 0; t = Math.max(0, Math.min(1, t)); const x = ax + t * dx, y = ay + t * dy; return Math.sqrt(x * x + y * y) * r * 6371000; }
+function navPaint(main, sub) { $('navMain').textContent = main; $('navSub').textContent = sub || ''; $('nav').classList.add('show'); }
+function navTick(p) {
+  if (!NAV.on) return;
+  const s = NAV.steps[NAV.i]; if (!s) return;
+  const d = dist(p, s); const toEnd = dist(p, NAV.dest);
+  navPaint((d > 30 ? Math.round(d / 10) * 10 + '미터 앞, ' : '') + s.text, NAV.dest.name + '까지 약 ' + fmtM(toEnd) + (p.acc > 40 ? ' · GPS 흐림' : ''));
+  if (s.type === 'arrive' || toEnd < 18) { if (toEnd < 25) { say(NAV.dest.name + '에 도착했어요. 길 안내를 마칠게요.'); stopNav(true); return; } }
+  if (d < 60 && d > 25 && !NAV.pre[NAV.i]) { NAV.pre[NAV.i] = 1; say(Math.round(d / 10) * 10 + '미터 앞에서 ' + s.text); }
+  if (d <= 15) { if (s.type !== 'arrive') say(s.text); NAV.i++; return; }
+  if (p.acc < 40) {
+    if (offRoute(p) > 45) NAV.off++; else NAV.off = 0;
+    if (NAV.off >= 3 && Date.now() - NAV.lastRe > 30000) { NAV.lastRe = Date.now(); NAV.off = 0; say('길을 벗어나서 다시 찾을게요.'); routeTo(NAV.dest, p).then(() => say(NAV.steps[NAV.i] ? NAV.steps[NAV.i].text : '')).catch(() => {}); }
+  }
+}
+function fmtM(m) { return m >= 1000 ? (m / 1000).toFixed(1) + '킬로' : Math.round(m / 10) * 10 + '미터'; }
+async function startNav(q) {
+  const from = await getPos(15000);
+  const dest = await findPlace(q, from); if (!dest) return { ok: false, why: '「' + q + '」을 지도에서 못 찾았어요. 다른 이름이나 주소로 말씀해 달라고 하세요.' };
+  const r = await routeTo(dest, from);
+  NAV.on = true; NAV.dest = dest;
+  if (NAV.watch) navigator.geolocation.clearWatch(NAV.watch);
+  NAV.watch = navigator.geolocation.watchPosition(p => { lastFix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; navTick(lastFix); }, () => {}, { enableHighAccuracy: true, maximumAge: 3000 });
+  wake(true);
+  navPaint(NAV.steps[0] ? NAV.steps[0].text : '출발하세요', dest.name + '까지 약 ' + fmtM(r.distance) + ', 걸어서 ' + Math.round(r.duration / 60) + '분');
+  setTimeout(() => { if (NAV.on && !dooliTalking()) say(NAV.steps[0] ? NAV.steps[0].text : ''); }, 6000);
+  return { ok: true, place: dest.name, where: dest.where, meters: Math.round(r.distance), minutes: Math.round(r.duration / 60), first: NAV.steps[0] ? NAV.steps[0].text : '',
+    note: '앞으로의 길 안내는 폰이 혼자 소리로 합니다. 너는 거리·시간·첫 안내만 짧게 말하라.' };
+}
+function stopNav(silent) { NAV.on = false; if (NAV.watch) navigator.geolocation.clearWatch(NAV.watch); NAV.watch = null; $('nav').classList.remove('show'); if (!live) wake(false); if (!silent) say('길 안내를 마쳤어요.'); }
+$('navX').onclick = () => stopNav();
+function navStatus() {
+  if (!NAV.on) return { navigating: false };
+  const p = lastFix, s = NAV.steps[NAV.i];
+  return { navigating: true, destination: NAV.dest.name, next: s ? s.text : '', next_meters: p && s ? Math.round(dist(p, s)) : null, left_meters: p ? Math.round(dist(p, NAV.dest)) : null, off_route_meters: p ? Math.round(offRoute(p)) : null };
+}
+
+// 차 길 안내 = 네이버 지도 앱(없으면 카카오맵 웹)
+async function carNav(q) {
+  const from = await getPos(15000).catch(() => null);
+  const d = await findPlace(q, from); if (!d) return { ok: false, why: '「' + q + '」을 못 찾았어요.' };
+  const name = encodeURIComponent(d.name);
+  setTimeout(() => {
+    const t0 = Date.now(); location.href = 'nmap://navigation?dlat=' + d.lat + '&dlng=' + d.lng + '&dname=' + name + '&appname=seolmyungbulga.github.io';
+    setTimeout(() => { if (!document.hidden && Date.now() - t0 < 4000) location.href = 'https://map.kakao.com/link/to/' + name + ',' + d.lat + ',' + d.lng; }, 2500);
+  }, 3500);
+  return { ok: true, place: d.name, note: '3초 뒤 네이버 지도 길 안내가 열린다고 짧게 말하라.' };
+}
+
+// 문제 풀이 = 중계(클로드 Opus)
+async function solve() {
+  const img = grab(1600, 0.85); if (!img) return { ok: false, why: '카메라 화면을 못 찍었어요' };
+  showAns('푸는 중', '푸는 중이에요. 긴 문제는 10~30초 걸려요.');
+  const ctl = new AbortController(); const k = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctl.signal, body: JSON.stringify({ code: code(), mode: 'look', kind: 'solve', image: img }) });
+    const j = await r.json();
+    if (j.answer) { showAns('문제 풀이', j.answer); return { ok: true, answer: j.answer, note: '화면에 전체 풀이가 떠 있다. 정답과 핵심 이유만 짧게 읽어 주라.' }; }
+    showAns('풀이 안 됨', j.error || '답을 못 받았어요'); return { ok: false, why: j.error || '답을 못 받았어요' };
+  } catch (e) { showAns('풀이 안 됨', '답이 늦어 멈췄어요. 문제를 하나만 크게 비춰 주세요.'); return { ok: false, why: '시간 초과' }; }
+  finally { clearTimeout(k); }
+}
+
+// ---------- 재미니 라이브 ----------
+const TOOLS = [{ googleSearch: {} }, { functionDeclarations: [
+  { name: 'get_location', behavior: 'BLOCKING', description: '폰 GPS로 사용자의 현재 위치(주소·위도·경도)를 알아낸다. 여기가 어디냐, 근처에 뭐가 있냐, 길을 물을 때 먼저 부른다.', parameters: { type: 'OBJECT', properties: {} } },
+  { name: 'start_walking', behavior: 'BLOCKING', description: '걸어서 가는 길 안내를 시작한다. 길은 한 번만 받아 오고 그다음 안내는 폰이 혼자 소리로 한다.', parameters: { type: 'OBJECT', properties: { destination: { type: 'STRING', description: '목적지 이름이나 주소. 외국이면 현지어 이름이 좋다.' } }, required: ['destination'] } },
+  { name: 'stop_walking', behavior: 'BLOCKING', description: '걷는 길 안내를 끝낸다.', parameters: { type: 'OBJECT', properties: {} } },
+  { name: 'walking_status', behavior: 'BLOCKING', description: '지금 걷는 길 안내 상태(다음 안내, 남은 거리, 길에서 벗어난 거리)를 본다. 이 길 맞냐고 물으면 부른다.', parameters: { type: 'OBJECT', properties: {} } },
+  { name: 'open_car_navigation', behavior: 'BLOCKING', description: '차로 가는 길은 네이버 지도 앱 길 안내를 연다.', parameters: { type: 'OBJECT', properties: { destination: { type: 'STRING' } }, required: ['destination'] } },
+  { name: 'solve_problem', behavior: 'BLOCKING', description: '카메라에 비친 시험 문제·계산·법령 문제를 정밀 풀이 AI에게 보내 푼다. 문제를 풀어 달라, 답이 뭐냐고 하면 부른다. 10~30초 걸린다.', parameters: { type: 'OBJECT', properties: {} } }
+] }];
+function sysText(who) {
+  const N = who || '사용자';
+  const now = new Date().toLocaleString('ko-KR', { dateStyle: 'full', timeStyle: 'short' });
+  return '너는 「둘리」다. ' + N + '의 폰 카메라와 마이크로 함께 보고 듣는 도우미다. 지금은 ' + now + '.\n' +
+    '- 늘 한국어 존댓말, 짧고 또렷하게 말한다. ' + (who ? '사용자를 「' + who + '」이라고 부른다.' : '이름이나 호칭으로 부르지 않는다.') + '\n' +
+    '- 카메라 화면은 2초마다 들어온다. 「이게 뭐야」, 「뭐라고 써 있어」 하면 화면을 보고 답한다. 메뉴·간판은 한국어로 풀어 준다.\n' +
+    '- 통역: 「통역해 줘」라고 하면 통역 모드다. 시작할 때 먼저 「통역할 때는 이어폰을 빼 주세요. 상대방도 제 목소리를 들어야 해요.」라고 한 번 말한다. 한국어가 아닌 말이 들리면 한국어로 옮겨 말하고, ' + N + '이 한국어로 말하면 상대 언어로 옮겨 말한다. 덧붙임 없이 옮긴 말만. 「통역 그만」이면 끝.\n' +
+    '- 문제 풀이는 직접 풀지 말고 solve_problem을 부른다. 위치는 get_location, 걷는 길은 start_walking, 차 길은 open_car_navigation.\n' +
+    '- 버스는 Google 검색으로 노선·시간표를 찾되 실시간 도착은 확인된 것만 말한다.\n' +
+    '- 도구를 부를 때는 「잠깐만요」 한마디만 하고 기다린다. 모르는 것은 모른다고 한다. 예수님은 반드시 「예수님」이라고 높여 부른다.';
+}
+
+let ws = null, ready = false, live = false, who = '', resumeHandle = null, frameTimer = null, idleTimer = null, lastVoice = 0, closing = false;
+function code() { return localStorage.getItem(KEY_CODE) || ''; }
+
+async function getToken() {
+  const r = await fetch(RELAY, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ code: code(), mode: 'live_token' }) });
+  const j = await r.json(); if (!j.token) throw new Error(j.error || '열쇠를 못 받았어요'); who = j.call || ''; return j.token;
+}
+
+async function connect() {
+  const tok = await getToken();
+  return new Promise((res, rej) => {
+    ready = false; ws = new WebSocket(WS_URL + encodeURIComponent(tok));
+    ws.onopen = () => {
+      const setup = { model: MODEL, generationConfig: { responseModalities: ['AUDIO'] }, systemInstruction: { parts: [{ text: sysText(who) }] }, tools: TOOLS,
+        inputAudioTranscription: {}, outputAudioTranscription: {}, contextWindowCompression: { slidingWindow: {} }, sessionResumption: resumeHandle ? { handle: resumeHandle } : {} };
+      ws.send(JSON.stringify({ setup }));
+    };
+    ws.onmessage = async e => {
+      const j = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text());
+      if (j.setupComplete) { ready = true; res(); return; }
+      if (j.sessionResumptionUpdate && j.sessionResumptionUpdate.resumable && j.sessionResumptionUpdate.newHandle) resumeHandle = j.sessionResumptionUpdate.newHandle;
+      if (j.goAway) { reconnect(); return; }
+      if (j.toolCall) { handleTools(j.toolCall.functionCalls || []); return; }
+      const sc = j.serverContent; if (!sc) return;
+      if (sc.interrupted) stopPlay();
+      (sc.modelTurn && sc.modelTurn.parts || []).forEach(p => { if (p.inlineData && /audio/.test(p.inlineData.mimeType || '')) playPcm(p.inlineData.data); });
+      if (sc.inputTranscription && sc.inputTranscription.text) { cap('u', sc.inputTranscription.text, true); lastVoice = Date.now(); }
+      if (sc.outputTranscription && sc.outputTranscription.text) cap('d', sc.outputTranscription.text, true);
+      if (sc.turnComplete) CAP.forEach(c => { c.closed = true; });
+    };
+    ws.onerror = () => {};
+    ws.onclose = ev => { const wasReady = ready; ready = false; if (!wasReady && !live) rej(new Error('연결이 닫혔어요 ' + ev.code + ' ' + (ev.reason || ''))); if (live && !ev.target._bye && ev.target === ws) { st('연결이 끊겨 다시 잇는 중', ''); setTimeout(() => live && reconnect(), 800); } };
+  });
+}
+
+async function reconnect() {
+  if (!live) return;
+  try { if (ws) { ws._bye = true; ws.close(1000); } } catch (e) {}
+  try { await connect(); st('듣고 있어요', 'on'); } catch (e) { st('다시 잇지 못했어요: ' + e.message, ''); endLive(); }
+}
+
+async function handleTools(calls) {
+  const out = [];
+  for (const fc of calls) {
+    const a = fc.args || {}; let r;
+    try {
+      if (fc.name === 'get_location') { st('위치 찾는 중', 'on'); const p = await getPos(); r = { address: await reverse(p.lat, p.lng), lat: +p.lat.toFixed(5), lng: +p.lng.toFixed(5), accuracy_m: Math.round(p.acc) }; }
+      else if (fc.name === 'start_walking') { st('길 찾는 중', 'on'); r = await startNav(a.destination || ''); }
+      else if (fc.name === 'stop_walking') { stopNav(true); r = { ok: true }; }
+      else if (fc.name === 'walking_status') { r = navStatus(); }
+      else if (fc.name === 'open_car_navigation') { r = await carNav(a.destination || ''); }
+      else if (fc.name === 'solve_problem') { st('문제 푸는 중', 'on'); r = await solve(); }
+      else continue; // 재미니 내부 도구는 건드리지 않는다
+    } catch (e) { r = { ok: false, why: String(e && e.message || e) }; }
+    out.push({ id: fc.id, response: r });
+  }
+  if (out.length && ws && ws.readyState === 1) ws.send(JSON.stringify({ toolResponse: { functionResponses: out } }));
+}
+
+function sendFrame() {
+  if (!ws || ws.readyState !== 1 || !ready || document.hidden) return;
+  const f = grab(768, 0.6); if (f) ws.send(JSON.stringify({ realtimeInput: { video: { data: f, mimeType: 'image/jpeg' } } }));
+}
+
+let wakeLock = null;
+async function wake(on) { try { if (on && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => { wakeLock = null; }; } if (!on && wakeLock) { wakeLock.release(); wakeLock = null; } } catch (e) {} }
+
+async function startLive() {
+  if (!code()) { $('codeBox').classList.add('show'); return; }
+  $('go').disabled = true; st('켜는 중…', '');
+  try {
+    ensureOut();
+    await startMedia();
+    await connect();
+    await startMic();
+    live = true; lastVoice = Date.now(); $('go').textContent = '그만'; $('go').classList.add('live'); st('듣고 있어요. 말씀하세요', 'on');
+    frameTimer = setInterval(sendFrame, 2000);
+    idleTimer = setInterval(() => { if (live && !dooliTalking() && Date.now() - lastVoice > IDLE_MS) { endLive(); st(NAV.on ? '조용해서 둘리는 쉬어요. 길 안내는 계속돼요' : '조용해서 둘리는 쉬어요', ''); } }, 10000);
+    wake(true);
+  } catch (e) { st('켜지 못했어요: ' + (e && e.message || e), ''); endLive(true); }
+  finally { $('go').disabled = false; }
+}
+function endLive(keepMsg) {
+  live = false; ready = false; try { if (ws) { ws._bye = true; ws.close(1000); } } catch (e) {} ws = null; resumeHandle = null;
+  clearInterval(frameTimer); clearInterval(idleTimer); stopMic(); stopPlay();
+  $('go').textContent = '둘리 부르기'; $('go').classList.remove('live');
+  if (!keepMsg) st(NAV.on ? '길 안내는 계속돼요. 물어볼 땐 「둘리 부르기」' : '「둘리 부르기」를 누르고 말씀하세요', '');
+  if (!NAV.on) wake(false);
+}
+$('go').onclick = () => { if (live) endLive(); else startLive(); };
+$('codeOk').onclick = () => { const v = $('codeIn').value.trim(); if (v) { localStorage.setItem(KEY_CODE, v); $('codeBox').classList.remove('show'); startLive(); } };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (live || NAV.on)) wake(true); });
+// 카메라는 처음부터 켜 둔다(권한을 한 번 묻는다)
+startMedia().catch(() => st('카메라·마이크를 허용해 주세요', ''));
+if ('speechSynthesis' in window) speechSynthesis.getVoices();
+</script>
+</body>
+</html>
