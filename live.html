@@ -59,7 +59,7 @@
 const RELAY = localStorage.getItem('dooli-eye-relay') || '';
 if (!RELAY) setTimeout(() => alert('둘리가 보내 드린 「설치 주소」를 이 폰에서 한 번 눌러 주세요. 그래야 둘리와 연결돼요.'), 800);
 const WS_URL = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
-const MODEL = 'models/gemini-live-1';
+const MODEL = 'models/gemini-4-live'; // 무료 등급: gemini-live-1은 하루 20번 한도, 4-live는 한도 없음(12/25)
 const KEY_CODE = 'dooli-eye-code';
 const IDLE_MS = 3 * 60 * 1000; // 3분 동안 말이 없으면 라이브를 쉬게 한다(돈 아끼기). 길 안내는 계속된다.
 const $ = id => document.getElementById(id);
@@ -255,7 +255,7 @@ async function solve() {
 }
 
 // ---------- 재미니 라이브 ----------
-const TOOLS = [{ googleSearch: {} }, { functionDeclarations: [
+const TOOLS = [{ functionDeclarations: [ // 구글 검색 도구는 재미니 3 이상 무료 한도 0이라 뺌(넣으면 연결이 끊김)
   { name: 'get_location', behavior: 'BLOCKING', description: '폰 GPS로 사용자의 현재 위치(주소·위도·경도)를 알아낸다. 여기가 어디냐, 근처에 뭐가 있냐, 길을 물을 때 먼저 부른다.', parameters: { type: 'OBJECT', properties: {} } },
   { name: 'start_walking', behavior: 'BLOCKING', description: '걸어서 가는 길 안내를 시작한다. 길은 한 번만 받아 오고 그다음 안내는 폰이 혼자 소리로 한다.', parameters: { type: 'OBJECT', properties: { destination: { type: 'STRING', description: '목적지 이름이나 주소. 외국이면 현지어 이름이 좋다.' } }, required: ['destination'] } },
   { name: 'stop_walking', behavior: 'BLOCKING', description: '걷는 길 안내를 끝낸다.', parameters: { type: 'OBJECT', properties: {} } },
@@ -274,7 +274,7 @@ function sysText(who) {
     '- 통역: 「통역해 줘」라고 하면 통역 모드다. 시작할 때 먼저 「통역할 때는 이어폰을 빼 주세요. 상대방도 제 목소리를 들어야 해요.」라고 한 번 말한다. 한국어가 아닌 말이 들리면 한국어로 옮겨 말하고, ' + N + '이 한국어로 말하면 상대 언어로 옮겨 말한다. 덧붙임 없이 옮긴 말만. 「통역 그만」이면 끝.\n' +
     (window.DooliHand ? '- 다른 앱을 열거나 누르거나 보내야 하는 일은 use_phone으로 둘리 손에게 맡긴다. 부른 뒤에는 「둘리 손에게 맡길게요」 한마디만 한다.\n' : '') +
     '- 문제 풀이는 직접 풀지 말고 solve_problem을 부른다. 위치는 get_location, 걷는 길은 start_walking, 차 길은 open_car_navigation.\n' +
-    '- 버스 도착은 국내면 bus_arrivals로 실시간 정보를 받아 「○○ 정류장에 ○번 버스 ○분 뒤」처럼 가까운 것부터 짧게 말한다. 버스가 비어 있으면 지금 오는 버스가 없다고 말한다(밤이면 막차가 끝났을 수 있다). 서울·경기 일부와 외국은 이 정보가 없으니 Google 검색으로 노선·시간표를 찾고 「실시간이 아니라 시간표 기준」이라고 밝힌다. 버스 시간표를 물으면 검색으로 찾는다.\n' +
+    '- 버스 도착은 국내면 bus_arrivals로 실시간 정보를 받아 「○○ 정류장에 ○번 버스 ○분 뒤」처럼 가까운 것부터 짧게 말한다. 버스가 비어 있으면 지금 오는 버스가 없다고 말한다(밤이면 막차가 끝났을 수 있다). 서울·경기 일부와 외국은 이 정보가 없으니 실시간 정보가 없다고 말한다.\n' +
     '- 도구를 부를 때는 「잠깐만요」 한마디만 하고 기다린다. 모르는 것은 모른다고 한다. 예수님은 반드시 「예수님」이라고 높여 부른다.';
 }
 
